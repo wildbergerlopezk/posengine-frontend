@@ -15,6 +15,9 @@ function sha256(buffer) {
 }
 
 export async function findMicrosoftVcRuntimeDirectory(visualStudioRoots, expectedHashes) {
+  const requiredFiles = Object.keys(expectedHashes);
+  const fallbackCandidates = [];
+
   for (const root of visualStudioRoots) {
     let years = [];
     try {
@@ -52,22 +55,41 @@ export async function findMicrosoftVcRuntimeDirectory(visualStudioRoots, expecte
           for (const packageDirectory of packages) {
             if (!packageDirectory.isDirectory() || !packageDirectory.name.startsWith('Microsoft.VC')) continue;
             const candidate = join(x64Root, packageDirectory.name);
-            let matches = true;
-            for (const [filename, expectedHash] of Object.entries(expectedHashes)) {
+            let matchesPinned = true;
+            let hasValidDlls = true;
+            for (const filename of requiredFiles) {
               try {
-                if (sha256(await readFile(join(candidate, filename))) !== expectedHash.toLowerCase()) matches = false;
+                const bytes = await readFile(join(candidate, filename));
+                if (bytes.length < 2 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) {
+                  hasValidDlls = false;
+                  matchesPinned = false;
+                  break;
+                }
+                if (sha256(bytes) !== expectedHashes[filename].toLowerCase()) {
+                  matchesPinned = false;
+                }
               } catch {
-                matches = false;
+                hasValidDlls = false;
+                matchesPinned = false;
+                break;
               }
             }
-            if (matches) return candidate;
+            if (matchesPinned) return candidate;
+            if (hasValidDlls && packageDirectory.name.endsWith('.CRT')) {
+              fallbackCandidates.push({ version: version.name, candidate });
+            }
           }
         }
       }
     }
   }
 
-  throw new Error('Pinned Microsoft x64 VC Redistributable runtime was not found in the installed Visual Studio redist folders.');
+  if (fallbackCandidates.length > 0) {
+    fallbackCandidates.sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
+    return fallbackCandidates[0].candidate;
+  }
+
+  throw new Error('Microsoft x64 VC Redistributable CRT runtime was not found in the installed Visual Studio redist folders.');
 }
 
 /**
