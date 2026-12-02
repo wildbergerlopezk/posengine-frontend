@@ -1,0 +1,27 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm --prefix ../posengine-backend run build && node scripts/stage-windows-runtime.mjs && node scripts/build-desktop.mjs"
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "rt-win/node/": "node/",
+      "rt-win/backend/node_modules/": "backend/node_modules/",
+      "rt-win/backend/prisma/": "backend/prisma/",
+      "rt-win/backend/prisma.config.ts": "backend/prisma.config.ts",
+      "rt-win/backend/package.json": "backend/package.json",
+      "rt-win/download/pgsql/": "postgres/pgsql/",
+      "windows/provision-postgres.ps1": "windows/provision-postgres.ps1",
+      "windows/postgres-process.psm1": "windows/postgres-process.psm1"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "windows/installer-hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      }
+    }
+  }
+}

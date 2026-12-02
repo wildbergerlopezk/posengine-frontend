@@ -25,3 +25,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# tauri desktop build & runtime staging
+/src-tauri/target/
+/src-tauri/rt-win/
+/src-tauri/gen/schemas/

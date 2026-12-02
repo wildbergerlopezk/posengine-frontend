@@ -94,7 +94,8 @@ export function useCashSession() {
 
   const fetchCurrent = useCallback(async (showLoading = true) => {
     if (!accessToken) return
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    const isLocalBackend = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(API_BASE_URL)
+    if (!isLocalBackend && typeof navigator !== "undefined" && !navigator.onLine) {
       setError("Sin conexión a internet")
       setLoading(false)
       return

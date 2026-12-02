@@ -1,0 +1,171 @@
+name: Release PosEngine (Windows x64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed NSIS installer and publish release
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag '$tag' must look like vMAJOR.MINOR.PATCH" }
+            $version = $Matches[1]
+          } else {
+            $version = (Get-Content posengine-web/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            $tag = "v$version-manual"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Verify signing key is configured
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw 'Secret TAURI_SIGNING_PRIVATE_KEY is not configured.' }
+          'Signing key present.'
+
+      - name: Sync version into Tauri config and Cargo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = '${{ steps.version.outputs.version }}'
+          $confPath = 'posengine-web/src-tauri/tauri.conf.json'
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $conf.version = $v
+          ($conf | ConvertTo-Json -Depth 20) | Set-Content -Path $confPath -Encoding utf8
+          $cargo = 'posengine-web/src-tauri/Cargo.toml'
+          (Get-Content $cargo -Raw) -replace '(?m)^version = "[^"]+"', "version = `"$v`"" | Set-Content -Path $cargo -Encoding utf8 -NoNewline
+
+      - name: Configure MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            posengine-backend/package-lock.json
+            posengine-web/package-lock.json
+
+      - name: Install Rust MSVC target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install NSIS and 7-Zip
+        shell: pwsh
+        run: choco install nsis 7zip --yes --no-progress
+
+      - name: Install backend dependencies
+        run: npm ci --prefix posengine-backend
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix posengine-web
+
+      - name: Backend tests
+        run: npm test --prefix posengine-backend
+
+      - name: Frontend typecheck and tests
+        shell: pwsh
+        run: |
+          npm run typecheck --prefix posengine-web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test --prefix posengine-web
+
+      - name: Build signed NSIS installer
+        working-directory: posengine-web
+        run: npm run tauri:build:windows
+
+      - name: Run Rust unit and updater E2E tests
+        run: cargo test --manifest-path posengine-web/src-tauri/Cargo.toml
+
+      - name: Verify installer, signature and contents
+        id: artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'posengine-web/src-tauri/target/release/bundle/nsis'
+          $installers = @(Get-ChildItem "$dir/*-setup.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected one NSIS setup executable; found $($installers.Count)." }
+          $installer = $installers[0]
+          $sig = "$($installer.FullName).sig"
+          if (-not (Test-Path -LiteralPath $sig -PathType Leaf)) { throw 'Updater signature (.sig) was not generated.' }
+          $extract = Join-Path $env:RUNNER_TEMP 'posengine-nsis-expanded'
+          New-Item -ItemType Directory -Path $extract -Force | Out-Null
+          & 7z.exe x -y "-o$extract" $installer.FullName | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw '7-Zip could not inspect the generated NSIS package.' }
+          $packaged = Get-ChildItem -LiteralPath $extract -Recurse -File | ForEach-Object { $_.Name.ToLowerInvariant() }
+          foreach ($name in @('node.exe', 'main.js', 'provision-postgres.ps1', 'postgres.exe', 'initdb.exe', 'pg_ctl.exe', 'psql.exe', 'pg_dump.exe', 'pg_restore.exe', 'migration_lock.toml')) {
+            if ($name -notin $packaged) { throw "Installer does not contain expected file: $name" }
+          }
+          "installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT
+          "installer_name=$($installer.Name)" >> $env:GITHUB_OUTPUT
+          "sig=$sig" >> $env:GITHUB_OUTPUT
+
+      - name: Generate latest.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.version.outputs.tag }}'
+          $name = '${{ steps.artifacts.outputs.installer_name }}'
+          $signature = (Get-Content -LiteralPath '${{ steps.artifacts.outputs.sig }}' -Raw).Trim()
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$([uri]::EscapeDataString($name))"
+          $latest = [ordered]@{
+            version  = '${{ steps.version.outputs.version }}'
+            notes    = "PosEngine ${{ steps.version.outputs.version }}"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+              'windows-x86_64-nsis' = [ordered]@{ signature = $signature; url = $url }
+              'windows-x86_64'      = [ordered]@{ signature = $signature; url = $url }
+            }
+          }
+          $latest | ConvertTo-Json -Depth 6 | Set-Content -Path latest.json -Encoding utf8
+          Get-Content latest.json
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: posengine-windows-x64-nsis
+          path: |
+            ${{ steps.artifacts.outputs.installer }}
+            ${{ steps.artifacts.outputs.sig }}
+            latest.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PosEngine ${{ steps.version.outputs.tag }}
+          draft: false
+          files: |
+            ${{ steps.artifacts.outputs.installer }}
+            ${{ steps.artifacts.outputs.sig }}
+            latest.json

@@ -157,11 +157,91 @@
   color: var(--color-foreground);
 }
 
+.updaterButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.updaterButton:hover:not(:disabled) {
+  background-color: var(--color-accent);
+  border-color: var(--color-primary);
+}
+
+.updaterButton:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.updaterButtonAvailable {
+  border-color: var(--color-primary);
+  background-color: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.updaterButtonAvailable:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+.updaterButtonUpToDate {
+  border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+}
+
+.updaterButtonError {
+  border-color: var(--color-error-border);
+  background-color: var(--color-error-surface);
+  color: var(--color-error-text);
+}
+
+.updaterDot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.updaterButtonAvailable:hover .updaterDot {
+  background-color: var(--color-primary-foreground);
+}
+
+.updaterSpin {
+  animation: headerUpdaterSpin 1s linear infinite;
+}
+
+@keyframes headerUpdaterSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.updaterLabel {
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .searchContainer {
     display: none;
   }
   .userName {
+    display: none;
+  }
+  .updaterButton {
+    padding: 0 0.55rem;
+  }
+  .updaterLabel {
     display: none;
   }
 }

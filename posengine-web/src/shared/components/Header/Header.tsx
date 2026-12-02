@@ -1,9 +1,22 @@
 "use client"
 
 import { useHydrated } from "@/src/shared/hooks/useHydrated"
-import { Sun, Moon, Menu, Keyboard } from "lucide-react"
+import { isTauri } from "@tauri-apps/api/core"
+import {
+  Sun,
+  Moon,
+  Menu,
+  Keyboard,
+  RefreshCw,
+  Download,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  RotateCcw,
+} from "lucide-react"
 import { useTheme } from "next-themes"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
+import { useUpdaterStore } from "@/src/features/updater"
 import { useUIStore } from "@/src/shared/store/ui.store"
 import styles from "./Header.module.css"
 
@@ -23,11 +36,150 @@ export function Header({
   const { resolvedTheme, setTheme } = useTheme()
   const mounted = useHydrated()
   const { toggleShortcutsModal } = useUIStore()
+
+  const updaterStatus = useUpdaterStore((state) => state.status)
+  const availableVersion = useUpdaterStore((state) => state.availableVersion)
+  const updaterProgress = useUpdaterStore((state) => state.progress)
+  const requiresRestart = useUpdaterStore((state) => state.requiresRestart)
+  const checkManually = useUpdaterStore((state) => state.checkManually)
+  const openUpdateDialog = useUpdaterStore((state) => state.openDialog)
+
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
 
   const isDark = resolvedTheme === "dark"
+  const showUpdater = mounted && isTauri()
+
+  const isActiveInstall =
+    updaterStatus === "downloading"
+    || updaterStatus === "preparing"
+    || updaterStatus === "installing"
+    || updaterStatus === "relaunching"
+
+  const isUpdateReady = updaterStatus === "available"
+
+  const renderUpdaterButton = () => {
+    if (!showUpdater) return null
+
+    if (updaterStatus === "checking") {
+      return (
+        <button
+          type="button"
+          className={styles.updaterButton}
+          disabled
+          aria-label="Buscando actualizaciones"
+          title="Buscando actualizaciones..."
+        >
+          <RefreshCw size={16} className={styles.updaterSpin} />
+          <span className={styles.updaterLabel}>Buscando...</span>
+        </button>
+      )
+    }
+
+    if (isActiveInstall) {
+      const progressText =
+        updaterProgress?.percent !== null && updaterProgress?.percent !== undefined
+          ? `${updaterProgress.percent}%`
+          : "Actualizando..."
+      return (
+        <button
+          type="button"
+          className={`${styles.updaterButton} ${styles.updaterButtonAvailable}`}
+          onClick={openUpdateDialog}
+          aria-label="Ver progreso de actualización"
+          title="Ver progreso de actualización"
+        >
+          <Loader2 size={16} className={styles.updaterSpin} />
+          <span className={styles.updaterLabel}>{progressText}</span>
+        </button>
+      )
+    }
+
+    if (updaterStatus === "error" && requiresRestart) {
+      return (
+        <button
+          type="button"
+          className={`${styles.updaterButton} ${styles.updaterButtonError}`}
+          onClick={openUpdateDialog}
+          aria-label="Reinicio requerido para continuar con PosEngine"
+          title="Los servicios locales se detuvieron. Clic para reiniciar PosEngine"
+        >
+          <RotateCcw size={16} />
+          <span className={styles.updaterLabel}>Reiniciar PosEngine</span>
+        </button>
+      )
+    }
+
+    if (isUpdateReady) {
+      return (
+        <button
+          type="button"
+          className={`${styles.updaterButton} ${styles.updaterButtonAvailable}`}
+          onClick={openUpdateDialog}
+          aria-label={
+            availableVersion
+              ? `Actualización disponible v${availableVersion}`
+              : "Actualización disponible"
+          }
+          title={
+            availableVersion
+              ? `Actualización disponible: v${availableVersion}`
+              : "Actualización disponible"
+          }
+        >
+          <Download size={16} />
+          <span className={styles.updaterLabel}>
+            {availableVersion ? `Actualizar v${availableVersion}` : "Actualizar"}
+          </span>
+          <span className={styles.updaterDot} aria-hidden="true" />
+        </button>
+      )
+    }
+
+    if (updaterStatus === "up-to-date") {
+      return (
+        <button
+          type="button"
+          className={`${styles.updaterButton} ${styles.updaterButtonUpToDate}`}
+          onClick={() => void checkManually()}
+          aria-label="PosEngine está actualizado. Buscar actualizaciones nuevamente"
+          title="PosEngine está actualizado (clic para buscar nuevamente)"
+        >
+          <CheckCircle2 size={16} />
+          <span className={styles.updaterLabel}>Actualizado</span>
+        </button>
+      )
+    }
+
+    if (updaterStatus === "error") {
+      return (
+        <button
+          type="button"
+          className={`${styles.updaterButton} ${styles.updaterButtonError}`}
+          onClick={() => void checkManually()}
+          aria-label="Error al buscar actualizaciones. Reintentar"
+          title="Error al buscar actualizaciones (clic para reintentar)"
+        >
+          <AlertCircle size={16} />
+          <span className={styles.updaterLabel}>Reintentar</span>
+        </button>
+      )
+    }
+
+    return (
+      <button
+        type="button"
+        className={styles.updaterButton}
+        onClick={() => void checkManually()}
+        aria-label="Buscar actualizaciones"
+        title="Buscar actualizaciones"
+      >
+        <RefreshCw size={16} />
+        <span className={styles.updaterLabel}>Actualizaciones</span>
+      </button>
+    )
+  }
 
   return (
     <header className={styles.header}>
@@ -53,6 +205,8 @@ export function Header({
       </div>
 
       <div className={styles.actions}>
+        {renderUpdaterButton()}
+
         <button
           className={styles.iconButton}
           onClick={toggleShortcutsModal}

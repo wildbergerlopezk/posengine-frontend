@@ -18,15 +18,47 @@ const IMAGE_FETCH_TIMEOUT_MS = 5_000
 const TENANT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const ASSET_FILENAME_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/i
 const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp'])
-const IS_DEV = process.env.NODE_ENV !== 'production'
 
 @Injectable()
 export class UploadService {
   private readonly logger = new Logger(UploadService.name)
   private supabase: SupabaseClient | null = null
 
+  private isDev() {
+    return process.env.NODE_ENV !== 'production'
+  }
+
+  private isDesktopInstallation() {
+    return process.env.POSENGINE_DESKTOP_INSTALLATION === '1'
+  }
+
   private hasSupabaseConfig() {
     return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY)
+  }
+
+  private useLocalStorage() {
+    return (this.isDev() || this.isDesktopInstallation()) && !this.hasSupabaseConfig()
+  }
+
+  private getUploadsRoot() {
+    return path.resolve(process.env.POSENGINE_UPLOADS_DIR || path.join(process.cwd(), 'uploads'))
+  }
+
+  private getLocalPort() {
+    return process.env.PORT || (this.isDesktopInstallation() ? '3005' : '3006')
+  }
+
+  private getLocalOrigins() {
+    const port = this.getLocalPort()
+    return this.isDesktopInstallation()
+      ? [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
+      : [`http://localhost:${port}`]
+  }
+
+  private getDefaultLocalOrigin() {
+    const port = this.getLocalPort()
+    const host = this.isDesktopInstallation() ? '127.0.0.1' : 'localhost'
+    return `http://${host}:${port}`
   }
 
   private assertTenantId(tenantId: string) {
@@ -57,7 +89,7 @@ export class UploadService {
     } catch {
       throw new InternalServerErrorException('El almacenamiento de archivos no está disponible')
     }
-    if (url.protocol !== 'https:' && !(IS_DEV && url.protocol === 'http:')) {
+    if (url.protocol !== 'https:' && !(this.isDev() && url.protocol === 'http:')) {
       throw new InternalServerErrorException('El almacenamiento de archivos no está disponible')
     }
     return url.origin
@@ -77,15 +109,16 @@ export class UploadService {
     }
 
     let key: string | null = null
-    if (IS_DEV && !this.hasSupabaseConfig()) {
-      const port = process.env.PORT || '3006'
-      if (parsed.origin !== `http://localhost:${port}` || parsed.protocol !== 'http:') {
+    if (this.useLocalStorage()) {
+      if (!this.getLocalOrigins().includes(parsed.origin) || parsed.protocol !== 'http:') {
         throw new BadRequestException('El archivo no pertenece a la empresa actual')
       }
       const prefix = `/uploads/${tenantId}/`
-      if (parsed.pathname.startsWith(prefix)) key = parsed.pathname.slice(prefix.length)
+      if (parsed.pathname.startsWith(prefix)) {
+        key = `${tenantId}/${parsed.pathname.slice(prefix.length)}`
+      }
     } else {
-      if (parsed.origin !== this.getSupabaseOrigin() || parsed.protocol !== 'https:' && !(IS_DEV && parsed.protocol === 'http:')) {
+      if (parsed.origin !== this.getSupabaseOrigin() || parsed.protocol !== 'https:' && !(this.isDev() && parsed.protocol === 'http:')) {
         throw new BadRequestException('El archivo no pertenece a la empresa actual')
       }
       const prefix = `/storage/v1/object/public/${BUCKET}/${tenantId}/`
@@ -117,10 +150,9 @@ export class UploadService {
     } catch {
       return
     }
-    const localOrigin = `http://localhost:${process.env.PORT || '3006'}`
     const isManaged =
       (this.hasSupabaseConfig() && parsed.origin === this.getSupabaseOrigin()) ||
-      (IS_DEV && !this.hasSupabaseConfig() && parsed.origin === localOrigin && parsed.pathname.startsWith('/uploads/'))
+      (this.useLocalStorage() && this.getLocalOrigins().includes(parsed.origin) && parsed.pathname.startsWith('/uploads/'))
     if (isManaged) this.getOwnedStorageKey(tenantId, assetUrl)
   }
 
@@ -150,12 +182,11 @@ export class UploadService {
     const filename = `${randomUUID()}.webp`
     const key = `${tenantId}/${filename}`
 
-    if (IS_DEV && !this.hasSupabaseConfig()) {
-      const directory = path.join(process.cwd(), 'uploads', tenantId)
+    if (this.useLocalStorage()) {
+      const directory = path.join(this.getUploadsRoot(), tenantId)
       await fs.mkdir(directory, { recursive: true })
       await fs.writeFile(path.join(directory, filename), optimized, { flag: 'wx' })
-      const port = process.env.PORT || '3006'
-      return { url: `http://localhost:${port}/uploads/${key}` }
+      return { url: `${this.getDefaultLocalOrigin()}/uploads/${key}` }
     }
 
     const { error } = await this.getClient()
@@ -175,10 +206,10 @@ export class UploadService {
     }
     const key = `${tenantId}/${filename}`
 
-    if (IS_DEV && !this.hasSupabaseConfig()) {
-      const filePath = path.resolve(process.cwd(), 'uploads', tenantId, filename)
-      const uploadsRoot = path.resolve(process.cwd(), 'uploads') + path.sep
-      if (!filePath.startsWith(uploadsRoot)) throw new NotFoundException('Archivo no encontrado')
+    if (this.useLocalStorage()) {
+      const uploadsRoot = this.getUploadsRoot()
+      const filePath = path.resolve(uploadsRoot, tenantId, filename)
+      if (!filePath.startsWith(uploadsRoot + path.sep)) throw new NotFoundException('Archivo no encontrado')
       try {
         const info = await fs.lstat(filePath)
         if (!info.isFile() || info.isSymbolicLink()) throw new NotFoundException('Archivo no encontrado')
@@ -222,10 +253,10 @@ export class UploadService {
     try {
       const key = this.getOwnedStorageKey(tenantId, assetUrl)
       let source: Buffer
-      if (IS_DEV && !this.hasSupabaseConfig()) {
-        const filePath = path.resolve(process.cwd(), 'uploads', key)
-        const uploadsRoot = path.resolve(process.cwd(), 'uploads') + path.sep
-        if (!filePath.startsWith(uploadsRoot)) throw new Error('invalid_path')
+      if (this.useLocalStorage()) {
+        const uploadsRoot = this.getUploadsRoot()
+        const filePath = path.resolve(uploadsRoot, key)
+        if (!filePath.startsWith(uploadsRoot + path.sep)) throw new Error('invalid_path')
         const info = await fs.lstat(filePath)
         if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_IMAGE_BYTES) {
           throw new Error('invalid_file')

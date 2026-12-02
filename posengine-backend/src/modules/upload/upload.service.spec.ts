@@ -19,6 +19,9 @@ describe('UploadService tenant-scoped storage', () => {
     supabaseUrl: process.env.SUPABASE_URL,
     supabaseKey: process.env.SUPABASE_SERVICE_KEY,
     port: process.env.PORT,
+    nodeEnv: process.env.NODE_ENV,
+    desktop: process.env.POSENGINE_DESKTOP_INSTALLATION,
+    uploadsDir: process.env.POSENGINE_UPLOADS_DIR,
   }
   const originalFetch = global.fetch
   let service: UploadService
@@ -46,6 +49,12 @@ describe('UploadService tenant-scoped storage', () => {
     else process.env.SUPABASE_SERVICE_KEY = originalEnv.supabaseKey
     if (originalEnv.port === undefined) delete process.env.PORT
     else process.env.PORT = originalEnv.port
+    if (originalEnv.nodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = originalEnv.nodeEnv
+    if (originalEnv.desktop === undefined) delete process.env.POSENGINE_DESKTOP_INSTALLATION
+    else process.env.POSENGINE_DESKTOP_INSTALLATION = originalEnv.desktop
+    if (originalEnv.uploadsDir === undefined) delete process.env.POSENGINE_UPLOADS_DIR
+    else process.env.POSENGINE_UPLOADS_DIR = originalEnv.uploadsDir
   })
 
   function storageUrl(tenantId: string, filename = '33333333-3333-4333-8333-333333333333.webp') {
@@ -191,5 +200,32 @@ describe('UploadService tenant-scoped storage', () => {
     expect(guard.canActivate(context(UserRole.ADMIN) as any)).toBe(true)
     expect(() => guard.canActivate(context('UNAUTHORIZED_ROLE') as any)).toThrow(ForbiddenException)
     expect(() => guard.canActivate(context(undefined) as any)).toThrow(ForbiddenException)
+  })
+
+  it('stores and reads uploads under POSENGINE_UPLOADS_DIR in desktop production mode', async () => {
+    const desktopUploadsDir = path.join(tempDirectory, 'desktop-uploads')
+    process.env.NODE_ENV = 'production'
+    process.env.POSENGINE_DESKTOP_INSTALLATION = '1'
+    process.env.POSENGINE_UPLOADS_DIR = desktopUploadsDir
+    process.env.PORT = '3005'
+
+    const source = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: '#17803d' },
+    }).png().toBuffer()
+    const uploaded = await service.uploadFile(TENANT_A, {
+      buffer: source,
+      size: source.length,
+      mimetype: 'image/png',
+    } as Express.Multer.File)
+
+    expect(uploaded.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:3005/uploads/${TENANT_A}/[0-9a-f-]+\\.webp$`))
+    const filename = uploaded.url.split('/').at(-1)!
+    const storedPath = path.join(desktopUploadsDir, TENANT_A, filename)
+    expect((await fs.stat(storedPath)).isFile()).toBe(true)
+
+    const logo = await service.getCompanyLogo(TENANT_A, uploaded.url)
+    expect(logo).not.toBeNull()
+    expect(await sharp(logo!).metadata()).toMatchObject({ format: 'png', width: 4, height: 4 })
+    await expect(service.deleteFile(TENANT_A, filename)).resolves.toEqual({ deleted: true })
   })
 })

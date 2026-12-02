@@ -1,0 +1,64 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "PosEngine",
+  "version": "1.1.1",
+  "identifier": "com.posengine.desktop",
+  "build": {
+    "frontendDist": "../out",
+    "devUrl": "http://127.0.0.1:3000",
+    "beforeDevCommand": "npm --prefix ../posengine-backend run build && node scripts/dev-desktop.mjs",
+    "beforeBuildCommand": "npm --prefix ../posengine-backend run build && node scripts/build-desktop.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "PosEngine",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:3005 http://localhost:3009",
+        "font-src": "'self' data:",
+        "img-src": "'self' asset: http://asset.localhost http://127.0.0.1:3005 blob: data:",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../../posengine-backend/dist/": "backend/dist/"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRBRTc4NEVFMkYxRTk4Q0YKUldUUG1CNHY3b1RuU21JTnMvd3RZYWpueUpOOVFmWkpoK01EWGE1cnNjNTNBYjAwUzRRdjUwc0MK",
+      "endpoints": [
+        "https://github.com/wildbergerlopezk/posengine-frontend/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

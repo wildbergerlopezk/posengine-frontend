@@ -1,14 +1,24 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { WifiOff, TriangleAlert } from "lucide-react"
+import { WifiOff, TriangleAlert, X } from "lucide-react"
+import { API_BASE_URL } from "@/src/shared/config/api"
+
+function isLocalDesktopBackend(): boolean {
+  if (typeof window === "undefined") return false
+  if ("__TAURI_INTERNALS__" in window) return true
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(API_BASE_URL)
+}
 
 export function OfflineSyncProvider({ children }: { children: React.ReactNode }) {
   const [isOnline, setIsOnline] = useState(true)
+  const [dismissed, setDismissed] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(false)
 
   // Initialize online state on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
+      setIsDesktop(isLocalDesktopBackend())
       setIsOnline(navigator.onLine)
     }
   }, [])
@@ -16,10 +26,12 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true)
+      setDismissed(false)
     }
 
     const handleOffline = () => {
       setIsOnline(false)
+      setDismissed(false)
     }
 
     window.addEventListener("online", handleOnline)
@@ -31,9 +43,11 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     }
   }, [])
 
+  const showBanner = !isOnline && !dismissed && !isDesktop
+
   return (
     <>
-      {!isOnline && (
+      {showBanner && (
         <div style={{
           position: "fixed",
           bottom: "1.5rem",
@@ -52,8 +66,29 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
           border: "1px solid rgba(255,255,255,0.2)",
         }}>
           <WifiOff size={18} style={{ flexShrink: 0, marginTop: "0.15rem" }} />
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: "0.25rem" }}>Sin conexión a internet</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.25rem" }}>
+              <span style={{ fontWeight: 700 }}>Sin conexión a internet</span>
+              <button
+                type="button"
+                aria-label="Cerrar aviso de conexión"
+                onClick={() => setDismissed(true)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#fff",
+                  cursor: "pointer",
+                  padding: "0.1rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: "0.25rem",
+                  opacity: 0.9,
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
             <div style={{ fontSize: "0.75rem", opacity: 0.95, lineHeight: "1.2rem", marginBottom: "0.5rem" }}>
               Por favor, verifica tu conexión de red. Algunas funcionalidades y búsquedas no estarán disponibles.
             </div>

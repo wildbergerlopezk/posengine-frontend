@@ -41,7 +41,7 @@ import { MailModule } from './common/mail/mail.module';
     UploadModule,
     PurchaseModule,
     ServeStaticModule.forRoot({
-      rootPath: join(process.cwd(), 'uploads'),
+      rootPath: process.env.POSENGINE_UPLOADS_DIR || join(process.cwd(), 'uploads'),
       serveRoot: '/uploads',
     }),
     SupplierModule,

@@ -1239,3 +1239,18 @@
   .container { flex: 0 0 auto; }
   .productsCard { flex: 0 0 auto; min-height: 16rem; }
 }
+
+.errorBanner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-destructive) 38%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--color-destructive) 12%, transparent);
+  color: var(--color-destructive);
+  font-size: 0.875rem;
+  font-weight: 500;
+  flex: 0 0 auto;
+}
