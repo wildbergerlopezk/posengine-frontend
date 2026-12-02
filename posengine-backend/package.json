@@ -107,5 +107,9 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "cross-spawn": "^7.0.6"
   }
 }
