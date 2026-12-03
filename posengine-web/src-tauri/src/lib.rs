@@ -6,15 +6,52 @@ mod supervisor;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 use supervisor::{DesktopDatabaseRuntime, SupervisorConfig, SupervisorHandle};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StartupStatus {
+    phase: &'static str,
+    detail: String,
+}
+
+struct ManagedStartupState(Mutex<StartupStatus>);
+struct ManagedSupervisor(Mutex<Option<SupervisorHandle>>);
+
+fn set_startup_status(app: &tauri::AppHandle, phase: &'static str, detail: impl Into<String>) {
+    let status = StartupStatus {
+        phase,
+        detail: detail.into(),
+    };
+    if let Some(state) = app.try_state::<ManagedStartupState>() {
+        let mut guard = state
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = status.clone();
+    }
+    let _ = app.emit("posengine://backend-status", status);
+}
 
 fn shutdown_supervisor(supervisor: Option<&SupervisorHandle>) {
     if let Some(supervisor) = supervisor {
         supervisor.shutdown();
+    }
+}
+
+fn shutdown_managed_supervisor(managed: Option<&ManagedSupervisor>) {
+    if let Some(managed) = managed {
+        let supervisor = managed
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        shutdown_supervisor(supervisor.as_ref());
     }
 }
 
@@ -54,9 +91,18 @@ fn seed_uploads_from_installer(uploads_directory: &std::path::Path) {
 }
 
 #[tauri::command]
+fn get_backend_status(state: tauri::State<'_, ManagedStartupState>) -> StartupStatus {
+    state
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+#[tauri::command]
 async fn prepare_for_update(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        shutdown_supervisor(app.try_state::<SupervisorHandle>().as_deref());
+        shutdown_managed_supervisor(app.try_state::<ManagedSupervisor>().as_deref());
     })
     .await
     .map_err(|error| format!("Failed to prepare backend for update: {error}"))
@@ -73,8 +119,14 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![prepare_for_update])
+        .invoke_handler(tauri::generate_handler![prepare_for_update, get_backend_status])
         .setup(|app| {
+            app.manage(ManagedStartupState(Mutex::new(StartupStatus {
+                phase: "starting",
+                detail: "Iniciando base de datos local...".into(),
+            })));
+            app.manage(ManagedSupervisor(Mutex::new(None)));
+
             let backend_port = std::env::var("POSENGINE_BACKEND_PORT")
                 .ok()
                 .map(|value| {
@@ -88,10 +140,11 @@ pub fn run() {
                 })
                 .transpose()?
                 .unwrap_or(3005);
+            let resource_directory = app.path().resource_dir()?;
             let backend_directory = if cfg!(debug_assertions) {
                 PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../posengine-backend")
             } else {
-                app.path().resource_dir()?.join("backend")
+                resource_directory.join("backend")
             };
             let executable = if cfg!(all(not(debug_assertions), target_os = "windows")) {
                 backend_directory
@@ -108,62 +161,99 @@ pub fn run() {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("dist/src/main.js"));
             let app_local_data_directory = app.path().app_local_data_dir()?;
-            #[cfg(windows)]
-            let postgres_runtime: Option<DesktopDatabaseRuntime> = if !cfg!(debug_assertions) {
-                match postgres_windows::start_and_migrate(
-                    &app.path().resource_dir()?,
-                    &executable,
-                    &backend_directory,
-                    &app_local_data_directory,
-                ) {
-                    Ok(runtime) => Some(runtime),
-                    Err(error) => {
-                        show_startup_error(&error);
-                        return Err(std::io::Error::other(error).into());
+
+            let app_handle = app.handle().clone();
+            std::thread::Builder::new()
+                .name("posengine-startup".into())
+                .spawn(move || {
+                    #[cfg(windows)]
+                    let postgres_runtime: Option<DesktopDatabaseRuntime> = if !cfg!(debug_assertions)
+                    {
+                        match postgres_windows::start_and_migrate(
+                            &resource_directory,
+                            &executable,
+                            &backend_directory,
+                            &app_local_data_directory,
+                        ) {
+                            Ok(runtime) => Some(runtime),
+                            Err(error) => {
+                                set_startup_status(&app_handle, "error", error);
+                                return;
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    #[cfg(not(windows))]
+                    let postgres_runtime: Option<DesktopDatabaseRuntime> = None;
+
+                    #[cfg(windows)]
+                    if postgres_runtime.is_some() {
+                        seed_uploads_from_installer(&app_local_data_directory.join("uploads"));
                     }
-                }
-            } else {
-                None
-            };
-            #[cfg(not(windows))]
-            let postgres_runtime: Option<DesktopDatabaseRuntime> = None;
 
-            #[cfg(windows)]
-            if postgres_runtime.is_some() {
-                seed_uploads_from_installer(&app_local_data_directory.join("uploads"));
-            }
+                    set_startup_status(&app_handle, "starting", "Iniciando servidor local...");
 
-            let state_directory = app_local_data_directory.join("process-supervisor");
-            let config = SupervisorConfig {
-                executable,
-                arguments: vec![entry.to_string_lossy().into_owned()],
-                working_directory: backend_directory,
-                state_directory,
-                health_address: SocketAddr::from(([127, 0, 0, 1], backend_port)),
-                startup_timeout: Duration::from_secs(90),
-                restart_delay: Duration::from_secs(2),
-                database_url: postgres_runtime
-                    .as_ref()
-                    .map(|runtime| runtime.runtime_url.clone()),
-                expected_database_id: postgres_runtime.as_ref().map(|_| "posengine".into()),
-                postgres_port: postgres_runtime.as_ref().map(|runtime| runtime.port),
-                jwt_secret: postgres_runtime
-                    .as_ref()
-                    .map(|runtime| runtime.jwt_secret.clone()),
-            };
-            let supervisor = match SupervisorHandle::start(config) {
-                Ok(supervisor) => supervisor,
-                Err(error) => {
-                    show_startup_error(&error);
-                    return Err(std::io::Error::other(error).into());
-                }
-            };
-            if let Err(error) = supervisor.wait_until_ready(Duration::from_secs(100)) {
-                supervisor.shutdown();
-                show_startup_error(&error);
-                return Err(std::io::Error::other(error).into());
-            }
-            app.manage(supervisor);
+                    let state_directory = app_local_data_directory.join("process-supervisor");
+                    let config = SupervisorConfig {
+                        executable,
+                        arguments: vec![entry.to_string_lossy().into_owned()],
+                        working_directory: backend_directory,
+                        state_directory,
+                        health_address: SocketAddr::from(([127, 0, 0, 1], backend_port)),
+                        startup_timeout: Duration::from_secs(90),
+                        restart_delay: Duration::from_secs(2),
+                        database_url: postgres_runtime
+                            .as_ref()
+                            .map(|runtime| runtime.runtime_url.clone()),
+                        expected_database_id: postgres_runtime.as_ref().map(|_| "posengine".into()),
+                        postgres_port: postgres_runtime.as_ref().map(|runtime| runtime.port),
+                        jwt_secret: postgres_runtime
+                            .as_ref()
+                            .map(|runtime| runtime.jwt_secret.clone()),
+                    };
+                    let supervisor = match SupervisorHandle::start(config) {
+                        Ok(supervisor) => supervisor,
+                        Err(error) => {
+                            set_startup_status(&app_handle, "error", error);
+                            return;
+                        }
+                    };
+
+                    if let Some(managed) = app_handle.try_state::<ManagedSupervisor>() {
+                        let mut guard = managed
+                            .0
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        *guard = Some(supervisor);
+                    }
+
+                    let wait_result = app_handle
+                        .try_state::<ManagedSupervisor>()
+                        .and_then(|managed| {
+                            let guard = managed
+                                .0
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            guard
+                                .as_ref()
+                                .map(|sup| sup.wait_until_ready(Duration::from_secs(100)))
+                        })
+                        .unwrap_or(Ok(()));
+
+                    if let Err(error) = wait_result {
+                        shutdown_managed_supervisor(
+                            app_handle.try_state::<ManagedSupervisor>().as_deref(),
+                        );
+                        set_startup_status(&app_handle, "error", error);
+                        return;
+                    }
+
+                    set_startup_status(&app_handle, "ready", "Sistema listo.");
+                })
+                .map_err(|error| {
+                    std::io::Error::other(format!("Cannot start startup thread: {error}"))
+                })?;
 
             let open = MenuItem::with_id(app, "open", "Abrir PosEngine", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Cerrar PosEngine", true, None::<&str>)?;
@@ -205,42 +295,10 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
-                shutdown_supervisor(app.try_state::<SupervisorHandle>().as_deref());
+                shutdown_managed_supervisor(app.try_state::<ManagedSupervisor>().as_deref());
             }
         });
 }
-
-#[cfg(windows)]
-fn show_startup_error(message: &str) {
-    use std::os::windows::ffi::OsStrExt;
-    use std::ptr::null_mut;
-
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn MessageBoxW(
-            window: *mut std::ffi::c_void,
-            text: *const u16,
-            caption: *const u16,
-            kind: u32,
-        ) -> i32;
-    }
-
-    let text: Vec<u16> = std::ffi::OsStr::new(message)
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-    let caption: Vec<u16> = std::ffi::OsStr::new("PosEngine")
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-    // SAFETY: both UTF-16 strings are NUL-terminated and live through the call.
-    unsafe {
-        MessageBoxW(null_mut(), text.as_ptr(), caption.as_ptr(), 0x10);
-    }
-}
-
-#[cfg(not(windows))]
-fn show_startup_error(_message: &str) {}
 
 #[cfg(test)]
 mod tests {

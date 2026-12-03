@@ -4,6 +4,7 @@ import { Inter } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { UpdaterManager } from "@/src/features/updater";
+import { StartupGate } from "@/src/shared/components/StartupGate";
 import "@/styles/globals.css";
 
 const _inter = Inter({ subsets: ["latin"] });
@@ -30,7 +31,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          {children}
+          <StartupGate>{children}</StartupGate>
           <UpdaterManager />
           <Toaster position="bottom-right" richColors />
         </ThemeProvider>
