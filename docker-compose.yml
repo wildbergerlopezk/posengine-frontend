@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,9 @@ services:
     restart: unless-stopped
 
   backend:
-    image: ${BACKEND_IMAGE:-kevinho3324/posengine-backend:1.1.0}
+    image: ${BACKEND_IMAGE:-kevinho3324/posengine-backend:latest}
+    build:
+      context: ./backend
     container_name: ${BACKEND_CONTAINER_NAME:-posengine-backend}
     expose:
       - "3005"
@@ -33,6 +35,19 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN}
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3005
+      BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-America/Asuncion}
+      UPLOAD_STORAGE_DRIVER: ${UPLOAD_STORAGE_DRIVER:-local}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      POSENGINE_ENFORCE_SUBSCRIPTIONS: ${POSENGINE_ENFORCE_SUBSCRIPTIONS:-false}
+      POSENGINE_ENABLE_PURCHASE_RETURNS: ${POSENGINE_ENABLE_PURCHASE_RETURNS:-false}
+      POSENGINE_ENABLE_PURCHASE_SETTLEMENTS: ${POSENGINE_ENABLE_PURCHASE_SETTLEMENTS:-false}
+      POSENGINE_ENABLE_SUPPLIER_CREDIT_APPLICATIONS: ${POSENGINE_ENABLE_SUPPLIER_CREDIT_APPLICATIONS:-false}
+      POSENGINE_ENABLE_SALE_RETURNS: ${POSENGINE_ENABLE_SALE_RETURNS:-false}
+      POSENGINE_ENABLE_SALE_REFUNDS: ${POSENGINE_ENABLE_SALE_REFUNDS:-false}
+      POSENGINE_ENABLE_PURCHASE_CANCELLATIONS: ${POSENGINE_ENABLE_PURCHASE_CANCELLATIONS:-false}
+      POSENGINE_ENABLE_SALE_CANCELLATIONS: ${POSENGINE_ENABLE_SALE_CANCELLATIONS:-false}
+      POSENGINE_ENABLE_SALE_RESTORATIONS: ${POSENGINE_ENABLE_SALE_RESTORATIONS:-false}
     volumes:
       - uploads_data:/app/uploads
     depends_on:
@@ -44,11 +59,15 @@ services:
 
   frontend:
     image: ${FRONTEND_IMAGE:-kevinho3324/posengine-frontend:latest}
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-/api}
     container_name: ${FRONTEND_CONTAINER_NAME:-posengine-frontend}
     expose:
       - "3000"
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-/api}
       NODE_ENV: ${NODE_ENV:-production}
     depends_on:
       - backend

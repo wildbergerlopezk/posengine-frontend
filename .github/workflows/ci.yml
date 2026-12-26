@@ -21,29 +21,35 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: posengine-web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm ci
       - name: TypeScript
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm run typecheck
       - name: Complete frontend test suite
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm test
       - name: Production build
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm run build
       - name: Production dependency audit
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm audit --omit=dev
+      - name: Print server security tests
+        run: node print-server/server.test.cjs
 
   backend:
-    name: Backend and PostgreSQL checks
+    name: Backend and PostgreSQL ${{ matrix.postgres-version }} checks
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ['16', '18']
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres-version }}
         env:
           POSTGRES_USER: posengine_test
           POSTGRES_PASSWORD: posengine_test_only
@@ -63,28 +69,34 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: posengine-backend/package-lock.json
+          cache-dependency-path: backend/package-lock.json
       - name: Install dependencies
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm ci
       - name: Generate Prisma Client
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run prisma:generate
       - name: Validate Prisma schema
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run prisma:validate
+      - name: Backend lint
+        working-directory: backend
+        run: npm run lint:check
       - name: Backend unit suite
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run test:unit -- --runInBand
+      - name: Backend e2e suite
+        working-directory: backend
+        run: npm run test:e2e -- --runInBand
       - name: Production build
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run build:compiled
       - name: Production dependency audit
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm audit --omit=dev
       - name: Apply migrations to isolated PostgreSQL
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run db:migrate:deploy
       - name: PostgreSQL integration suite
-        working-directory: posengine-backend
+        working-directory: backend
         run: npm run test:postgres

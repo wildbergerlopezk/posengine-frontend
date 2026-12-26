@@ -9,7 +9,7 @@
 ## Frontend
 
 ```sh
-cd posengine-web
+cd frontend
 npm ci
 npm run typecheck
 npm test
@@ -20,7 +20,7 @@ npm audit --omit=dev
 ## Backend
 
 ```sh
-cd posengine-backend
+cd backend
 npm ci
 npm run prisma:generate
 npm run prisma:validate

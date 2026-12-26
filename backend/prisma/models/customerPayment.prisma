@@ -1,0 +1,31 @@
+model CustomerPayment {
+  id              String        @id @default(uuid())
+  tenantId        String
+  customerId      String
+  saleId          String?
+  cashSessionId   String?
+  createdByUserId String?
+  amount        Decimal       @db.Decimal(12, 2)
+  paymentDate   DateTime      @default(now())
+  paymentMethod PaymentMethod
+  notes         String?
+
+  isVoided   Boolean   @default(false)
+  voidedAt   DateTime?
+  voidReason String?
+
+  tenant               Tenant                           @relation(fields: [tenantId], references: [id])
+  customer             Customer                         @relation(fields: [customerId], references: [id])
+  sale                 Sale?                            @relation(fields: [saleId], references: [id])
+  cashSession          CashSession?                     @relation(fields: [cashSessionId], references: [id], onDelete: Restrict)
+  createdByUser        User?                            @relation("CustomerPaymentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  classificationAudits CashPaymentClassificationAudit[]
+
+  @@index([tenantId])
+  @@index([tenantId, paymentDate(sort: Desc)])
+  @@index([customerId])
+  @@index([saleId])
+  @@index([cashSessionId])
+  @@index([createdByUserId])
+  @@map("customer_payments")
+}

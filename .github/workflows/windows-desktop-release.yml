@@ -35,7 +35,7 @@ jobs:
             if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag '$tag' must look like vMAJOR.MINOR.PATCH" }
             $version = $Matches[1]
           } else {
-            $version = (Get-Content posengine-web/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            $version = (Get-Content frontend/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
             $tag = "v$version-manual"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -52,11 +52,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $v = '${{ steps.version.outputs.version }}'
-          $confPath = 'posengine-web/src-tauri/tauri.conf.json'
+          $confPath = 'frontend/src-tauri/tauri.conf.json'
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
           $conf.version = $v
           ($conf | ConvertTo-Json -Depth 20) | Set-Content -Path $confPath -Encoding utf8
-          $cargo = 'posengine-web/src-tauri/Cargo.toml'
+          $cargo = 'frontend/src-tauri/Cargo.toml'
           (Get-Content $cargo -Raw) -replace '(?m)^version = "[^"]+"', "version = `"$v`"" | Set-Content -Path $cargo -Encoding utf8 -NoNewline
 
       - name: Configure MSVC environment
@@ -70,8 +70,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
-            posengine-backend/package-lock.json
-            posengine-web/package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
 
       - name: Install Rust MSVC target
         uses: dtolnay/rust-toolchain@stable
@@ -85,34 +85,34 @@ jobs:
           if (Test-Path 'C:\Program Files (x86)\NSIS') { 'C:\Program Files (x86)\NSIS' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Install backend dependencies
-        run: npm ci --prefix posengine-backend
+        run: npm ci --prefix backend
 
       - name: Install frontend dependencies
-        run: npm ci --prefix posengine-web
+        run: npm ci --prefix frontend
 
       - name: Backend tests
-        run: npm test --prefix posengine-backend
+        run: npm test --prefix backend
 
       - name: Frontend typecheck and tests
         shell: pwsh
         run: |
-          npm run typecheck --prefix posengine-web
+          npm run typecheck --prefix frontend
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm test --prefix posengine-web
+          npm test --prefix frontend
 
       - name: Build signed NSIS installer
-        working-directory: posengine-web
+        working-directory: frontend
         run: npm run tauri:build:windows
 
       - name: Run Rust unit and updater E2E tests
-        run: cargo test --manifest-path posengine-web/src-tauri/Cargo.toml
+        run: cargo test --manifest-path frontend/src-tauri/Cargo.toml
 
       - name: Verify installer, signature and contents
         id: artifacts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = 'posengine-web/src-tauri/target/release/bundle/nsis'
+          $dir = 'frontend/src-tauri/target/release/bundle/nsis'
           $installers = @(Get-ChildItem "$dir/*-setup.exe" -File)
           if ($installers.Count -ne 1) { throw "Expected one NSIS setup executable; found $($installers.Count)." }
           $installer = $installers[0]

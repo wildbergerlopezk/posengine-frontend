@@ -1,0 +1,40 @@
+model Tenant {
+  id     String  @id @default(uuid())
+  name   String
+  slug   String  @unique
+  active Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users                            User[]
+  categories                       Category[]
+  subcategories                    Subcategory[]
+  products                         Product[]
+  suppliers                        Supplier[]
+  purchases                        Purchase[]
+  purchaseReturns                  PurchaseReturn[]
+  sales                            Sale[]
+  salePayments                     SalePayment[]
+  stockMovements                   StockMovement[]
+  customers                        Customer[]
+  customerPayments                 CustomerPayment[]
+  cashSessions                     CashSession[]
+  cashMovements                    CashMovement[]
+  subscription                     Subscription?
+  company                          Company[]
+  internalReceipts                 InternalReceipt[]
+  purchaseDebts                    PurchaseDebt[]
+  purchaseDebtAdjustments          PurchaseDebtAdjustment[]
+  purchaseReturnSettlements        PurchaseReturnSettlement[]
+  purchaseReturnRefundReceipts     PurchaseReturnRefundReceipt[]
+  saleReturns                      SaleReturn[]
+  saleReturnAdjustments            SaleReturnDebtAdjustment[]
+  saleReturnSettlements            SaleReturnSettlement[]
+  saleReturnRefundReceipts         SaleReturnRefundReceipt[]
+  saleLifecycleEvents              SaleLifecycleEvent[]
+  purchaseLifecycleEvents          PurchaseLifecycleEvent[]
+  purchaseReturnCreditApplications PurchaseReturnCreditApplication[]
+  cashPaymentClassificationAudits  CashPaymentClassificationAudit[]
+  idempotencyRecords               IdempotencyRecord[]
+}
