@@ -104,27 +104,24 @@ export default function BusinessConfigPage() {
     if (!accessToken) return
     setIsSaving(true)
 
-    const websiteValue = formData.slug.trim()
-    const urlPattern = /^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$/
+    const rawSlug = formData.slug.trim()
+    const baseSource = rawSlug || formData.tradeName.trim() || formData.legalName.trim()
+    const normalizedSlug = baseSource
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/^https?:\/\//i, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
 
-    if (!websiteValue) {
-      toast.error("El sitio web es requerido")
+    if (!normalizedSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedSlug)) {
+      toast.error("Ingresá un identificador único válido (ej: mi-empresa)")
       setIsSaving(false)
       return
     }
-
-    if (!urlPattern.test(websiteValue)) {
-      toast.error("Por favor, ingrese un sitio web válido (ej: https://elytechpy.es/)")
-      setIsSaving(false)
-      return
-    }
-
-    const formattedWebsite = /^(https?:\/\/)/i.test(websiteValue) 
-      ? websiteValue 
-      : `https://${websiteValue}`
 
     const payload = {
-      slug: formattedWebsite.toLowerCase(),
+      slug: normalizedSlug,
       legalName: formData.legalName.trim(),
       tradeName: formData.tradeName?.trim() || null,
       taxId: formData.taxId.trim(),
@@ -318,18 +315,18 @@ export default function BusinessConfigPage() {
                   </Field>
 
                   <Field className={styles.formRow}>
-                    <FieldLabel htmlFor="slug" className={styles.label}>Sitio Web *</FieldLabel>
+                    <FieldLabel htmlFor="slug" className={styles.label}>Identificador único (Slug) *</FieldLabel>
                     <div className={styles.inputWrapper}>
                       <Globe className={styles.inputIcon} size={16} />
                       <Input
                         id="slug"
                         name="slug"
-                        type="url"
+                        type="text"
                         value={formData.slug}
                         onChange={handleInputChange}
                         className={`${styles.input} ${styles.inputWithIcon}`}
                         required
-                        placeholder="https://elytechpy.es/"
+                        placeholder="mi-empresa"
                       />
                     </div>
                   </Field>

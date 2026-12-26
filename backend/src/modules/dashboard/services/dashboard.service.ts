@@ -4,7 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service'
 import { CashSessionService } from '../../cash-session/cash-session.service'
 import { BUSINESS_TIME_ZONE, getBusinessCalendarWindow, toUtcTimestampWithoutZone } from './business-time'
 
-function isMissingSaleReturnsTable(error: unknown): boolean {
+function isMissingRelation(error: unknown, relationPattern: RegExp): boolean {
   if (!error || typeof error !== 'object') return false
 
   const prismaError = error as {
@@ -19,7 +19,15 @@ function isMissingSaleReturnsTable(error: unknown): boolean {
 
   return prismaError.code === 'P2010' &&
     (databaseCode === '42P01' || databaseMessage.includes('42P01')) &&
-    /sale_returns/i.test(databaseMessage)
+    relationPattern.test(databaseMessage)
+}
+
+function isMissingSaleReturnsTable(error: unknown): boolean {
+  return isMissingRelation(error, /sale_returns/i)
+}
+
+function isMissingSalePaymentsTable(error: unknown): boolean {
+  return isMissingRelation(error, /sale_payments/i)
 }
 
 @Injectable()
@@ -129,9 +137,7 @@ export class DashboardService {
         `
       })
 
-    const [salesRows, collectionRows, stockRows, receivables, recentSales] = await Promise.all([
-      salesMetricsPromise,
-      this.prisma.$queryRaw<Array<{ method: string; amount: number }>>`
+    const collectionsPromise = this.prisma.$queryRaw<Array<{ method: string; amount: number }>>`
         WITH today_sales AS (
           SELECT id, "paymentMethod", total
           FROM sales
@@ -176,7 +182,45 @@ export class DashboardService {
         SELECT method, COALESCE(SUM(amount), 0)::double precision AS amount
         FROM collections
         GROUP BY method
-      `,
+      `.catch((error: unknown) => {
+        if (!isMissingSalePaymentsTable(error)) throw error
+
+        this.logger.warn('Dashboard mixed-payment breakdown unavailable: sale_payments table is missing; apply pending migrations.')
+        return this.prisma.$queryRaw<Array<{ method: string; amount: number }>>`
+          WITH collections AS (
+            SELECT "paymentMethod"::text AS method, total AS amount
+            FROM sales
+            WHERE "tenantId" = ${tenantId}
+              AND status::text = ${SaleStatus.COMPLETED}
+              AND "saleDate" >= ${todayStart}::timestamp
+              AND "saleDate" < ${asOf}::timestamp
+              AND "paymentMethod"::text IN (${PaymentMethod.CASH}, ${PaymentMethod.CARD}, ${PaymentMethod.TRANSFER})
+
+            UNION ALL
+
+            SELECT payment."paymentMethod"::text AS method, payment.amount
+            FROM customer_payments AS payment
+            LEFT JOIN sales AS sale
+              ON sale.id = payment."saleId"
+              AND sale."tenantId" = payment."tenantId"
+            WHERE payment."tenantId" = ${tenantId}
+              AND payment."isVoided" = false
+              AND payment."paymentDate" >= ${todayStart}::timestamp
+              AND payment."paymentDate" < ${asOf}::timestamp
+              AND (
+                payment."saleId" IS NULL
+                OR (sale.status::text = ${SaleStatus.COMPLETED} AND sale."paymentMethod"::text = ${PaymentMethod.CREDIT})
+              )
+          )
+          SELECT method, COALESCE(SUM(amount), 0)::double precision AS amount
+          FROM collections
+          GROUP BY method
+        `
+      })
+
+    const [salesRows, collectionRows, stockRows, receivables, recentSales] = await Promise.all([
+      salesMetricsPromise,
+      collectionsPromise,
       this.prisma.$queryRaw<Array<{
         lowStockCount: number
         outOfStockCount: number

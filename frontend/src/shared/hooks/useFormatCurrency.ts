@@ -2,25 +2,25 @@
 
 import { useCallback } from "react"
 
-export function useFormatCurrency(currency = "ARS") {
-  const formatCurrency = useCallback(
-    (value: number) => {
-      return new Intl.NumberFormat("es-AR", {
-        style: "currency",
-        currency,
-        minimumFractionDigits: 0,
-      }).format(value)
-    },
-    [currency],
-  )
+export function formatCurrency(value: number, currency = "PYG") {
+  const numericValue = Number(value) || 0
+  if (currency === "PYG") {
+    const rounded = Math.round(numericValue)
+    return rounded < 0
+      ? `-Gs. ${Math.abs(rounded).toLocaleString("es-PY")}`
+      : `Gs. ${rounded.toLocaleString("es-PY")}`
+  }
 
-  return formatCurrency
-}
-
-export function formatCurrency(value: number, currency = "ARS") {
-  return new Intl.NumberFormat("es-AR", {
+  return new Intl.NumberFormat("es-PY", {
     style: "currency",
     currency,
     minimumFractionDigits: 0,
-  }).format(value)
+  }).format(numericValue)
+}
+
+export function useFormatCurrency(currency = "PYG") {
+  return useCallback(
+    (value: number) => formatCurrency(value, currency),
+    [currency],
+  )
 }

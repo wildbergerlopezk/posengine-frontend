@@ -87,6 +87,8 @@ export default function InternalReceiptsPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [companies, setCompanies] = useState<Company[]>([])
   const [sales, setSales] = useState<Sale[]>([])
+  const [saleSearch, setSaleSearch] = useState("")
+  const [loadingSales, setLoadingSales] = useState(false)
   const [selectedCompanyId, setSelectedCompanyId] = useState("")
   const [selectedSaleId, setSelectedSaleId] = useState("")
   const [selectedCustomerId, setSelectedCustomerId] = useState("")
@@ -140,7 +142,7 @@ export default function InternalReceiptsPage() {
     }
   }, [page, companyFilter, voidedFilter, dateFrom, dateTo, accessToken])
 
-  // Fetch Companies & Sales for creation
+  // Fetch Companies & initial Sales for creation
   const loadCreationData = async () => {
     if (!accessToken) return
     try {
@@ -150,7 +152,7 @@ export default function InternalReceiptsPage() {
       }
       const [companiesRes, salesRes] = await Promise.all([
         fetch(`${API_BASE_URL}/companies`, { headers }),
-        fetch(`${API_BASE_URL}/sales?limit=100`, { headers }),
+        fetch(`${API_BASE_URL}/sales?limit=30`, { headers }),
       ])
 
       if (companiesRes.ok) {
@@ -169,6 +171,45 @@ export default function InternalReceiptsPage() {
       console.error("Error al cargar datos auxiliares", error)
     }
   }
+
+  useEffect(() => {
+    if (!isCreateOpen || !accessToken) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      setLoadingSales(true)
+      try {
+        const params = new URLSearchParams({ limit: "30" })
+        if (saleSearch.trim()) params.set("search", saleSearch.trim())
+        const res = await fetch(`${API_BASE_URL}/sales?${params}`, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          signal: controller.signal,
+        })
+        if (res.ok && !controller.signal.aborted) {
+          const salesData = await res.json()
+          const activeSales = (salesData.items || []).filter((s: Sale) => s.status !== "CANCELLED")
+          setSales((prev) => {
+            const selected = prev.find((s) => s.id === selectedSaleId)
+            if (selected && !activeSales.some((s: Sale) => s.id === selected.id)) {
+              return [selected, ...activeSales]
+            }
+            return activeSales
+          })
+        }
+      } catch {
+        // Ignore aborts
+      } finally {
+        if (!controller.signal.aborted) setLoadingSales(false)
+      }
+    }, saleSearch.trim() ? 250 : 0)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [isCreateOpen, accessToken, saleSearch, selectedSaleId])
 
   useEffect(() => {
     if (accessToken) {
@@ -559,13 +600,23 @@ export default function InternalReceiptsPage() {
                   <FileText size={15} style={{ color: "var(--muted-foreground)" }} />
                   Venta Asociada
                 </label>
+                <input
+                  type="text"
+                  value={saleSearch}
+                  onChange={(e) => setSaleSearch(e.target.value)}
+                  placeholder="Buscar por cliente o ID de venta…"
+                  className={styles.filterInput}
+                  style={{ marginBottom: "0.4rem" }}
+                />
                 <select
                   value={selectedSaleId}
                   onChange={(e) => handleSaleChange(e.target.value)}
                   className={styles.filterSelect}
                   required
                 >
-                  <option value="" disabled>Seleccionar Venta...</option>
+                  <option value="" disabled>
+                    {loadingSales ? "Buscando ventas…" : "Seleccionar Venta..."}
+                  </option>
                   {availableSales.length === 0 ? (
                     <option disabled>No hay ventas activas disponibles</option>
                   ) : (

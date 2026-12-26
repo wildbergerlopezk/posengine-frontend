@@ -6,14 +6,14 @@ type ShortcutMap = Record<string, string>
 
 const DEFAULT_SHORTCUTS: ShortcutMap = {
   "ctrl+d": "/dashboard",
-  "ctrl+v": "/dashboard/sales/pos",
+  "alt+shift+v": "/dashboard/sales/pos",
   "ctrl+h": "/dashboard/sales/history",
   "ctrl+i": "/dashboard/products",
   "ctrl+alt+e": "/dashboard/printing/labels",
   "ctrl+b": "/dashboard/purchases/new",
   "ctrl+j": "/dashboard/purchases/history",
-  "ctrl+c": "/dashboard/clients",
-  "ctrl+p": "/dashboard/suppliers",
+  "alt+shift+c": "/dashboard/clients",
+  "alt+shift+p": "/dashboard/suppliers",
   "ctrl+k": "/dashboard/cash",
 }
 

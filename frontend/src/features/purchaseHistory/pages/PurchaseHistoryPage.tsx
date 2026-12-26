@@ -16,6 +16,7 @@ import { useCashSession } from "@/src/features/cash-session/hooks/useCashSession
 import { useCommercialCapabilities } from "@/src/shared/hooks/useCommercialCapabilities"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { API_BASE_URL } from "@/src/shared/config/api"
+import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
 import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
 import styles from "./PurchaseHistoryPage.module.css"
@@ -260,18 +261,18 @@ export function PurchaseHistoryPage() {
         return () => controller.abort()
     }, [fetchPurchases, search, debouncedSearch])
 
-    // Fetch suppliers once
+    // Fetch all suppliers (avoiding limit=100 truncation)
     useEffect(() => {
+        if (!accessToken) return
+        const controller = new AbortController()
         const fetchSuppliers = async () => {
             try {
-                const res = await fetch(`${API_BASE}/suppliers?limit=100`, { headers: authHeaders })
-                if (res.ok) {
-                    const data = await res.json()
-                    setSuppliers(data.items || [])
-                }
-            } catch (err) { /* silent */ }
+                const items = await fetchAllPaginated<Supplier>(`${API_BASE}/suppliers`, accessToken, controller.signal)
+                if (!controller.signal.aborted) setSuppliers(items)
+            } catch { /* silent */ }
         }
         void fetchSuppliers()
+        return () => controller.abort()
     }, [accessToken])
 
     // Reset page on filter/search change

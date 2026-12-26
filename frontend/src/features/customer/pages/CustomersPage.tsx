@@ -82,6 +82,7 @@ export function CustomersPage() {
   const [creditFilter, setCreditFilter] = useState<"" | "true" | "false">("")
   const [page, setPage]             = useState(1)
   const [totalItems, setTotalItems] = useState(0)
+  const [creditEnabledCount, setCreditEnabledCount] = useState(0)
   const LIMIT = 15
 
   // ── Form modal ─────────────────────────────────────────────────────────────
@@ -120,8 +121,14 @@ export function CustomersPage() {
       if (!res.ok) throw new Error("Error al cargar clientes")
       const data = await res.json()
       if (!signal?.aborted) {
-        setCustomers(data.items ?? [])
+        const nextItems: Customer[] = data.items ?? []
+        setCustomers(nextItems)
         setTotalItems(data.total ?? 0)
+        setCreditEnabledCount(
+          typeof data.creditEnabledCount === "number"
+            ? data.creditEnabledCount
+            : nextItems.filter((c) => c.creditEnabled).length,
+        )
       }
     } catch (err) {
       if (!signal?.aborted) setError(err instanceof Error ? err.message : "Error desconocido")
@@ -264,7 +271,7 @@ export function CustomersPage() {
   }
 
   const totalPages   = Math.ceil(totalItems / LIMIT)
-  const creditCount  = customers.filter(c => c.creditEnabled).length
+  const creditCount  = creditEnabledCount
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (

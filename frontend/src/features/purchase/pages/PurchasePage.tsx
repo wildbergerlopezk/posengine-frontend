@@ -17,6 +17,7 @@ import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCashSession } from "@/src/features/cash-session/hooks/useCashSession"
 import { API_BASE_URL } from "@/src/shared/config/api"
+import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import { clearIdempotencyKey, getOrCreateIdempotencyTimestamp, prepareIdempotencyKey } from "@/src/shared/api/idempotency"
 import styles from "./PurchasePage.module.css"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
@@ -292,16 +293,16 @@ export function PurchasePage() {
 
     // ── Fetch suppliers ────────────────────────────────────────────────────────
     useEffect(() => {
+        if (!accessToken) return
+        const controller = new AbortController()
         const fetchSuppliers = async () => {
             try {
-                const res = await fetch(`${API_BASE}/suppliers?limit=100`, { headers: authHeaders })
-                if (res.ok) {
-                    const data = await res.json()
-                    setSuppliers(data.items ?? data)
-                }
+                const items = await fetchAllPaginated<Supplier>(`${API_BASE}/suppliers`, accessToken, controller.signal)
+                if (!controller.signal.aborted) setSuppliers(items)
             } catch { /* silent */ }
         }
         void fetchSuppliers()
+        return () => controller.abort()
     }, [accessToken])
 
     // ── Fetch products for modal ───────────────────────────────────────────────

@@ -255,6 +255,7 @@ export function SalesPage() {
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
+    if (submitting || success) return
     if (!canOperate) { setSubmitError("Abrí caja antes de registrar ventas"); return }
     if (items.length === 0) { setSubmitError("Agregá al menos un producto"); return }
     if (paymentMethod === "CREDIT" && !selectedCustomerId) {
@@ -300,14 +301,16 @@ export function SalesPage() {
       }
 
       clearIdempotencyKey("SALE_CREATE", user?.id ?? "", user?.tenantId)
+      setItems([])
+      sessionStorage.removeItem(SALE_STORAGE_KEY)
+      setSelectedCustomerId("")
+      setSelectedCustomer(null)
+      setAmountPaid(0)
+      setInitialPaymentMethod("")
+      setPaymentMethod("CASH")
       setSuccess(true)
       setTimeout(() => {
-        setItems([])
-        sessionStorage.removeItem(SALE_STORAGE_KEY)
         setSuccess(false)
-        setSelectedCustomerId("")
-        setSelectedCustomer(null)
-        setAmountPaid(0)
       }, 1200)
     } catch (err: unknown) {
       setSubmitError(err instanceof Error ? err.message : "Error al guardar la venta")
@@ -315,6 +318,18 @@ export function SalesPage() {
       setSubmitting(false)
     }
   }
+
+  // ── Confirm modal opener (shared by F12 shortcut and Cobrar buttons) ────────
+  const handleOpenConfirmModal = useCallback(() => {
+    if (salesDisabled || submitting || success || items.length === 0) return
+    if (paymentMethod === "CREDIT" && !selectedCustomerId) {
+      setSubmitError("Debes seleccionar un cliente (F8) para realizar una venta a crédito.")
+      return
+    }
+    setSubmitError(null)
+    setShowConfirmModal(true)
+    setConfirmSelectedBtn("accept")
+  }, [salesDisabled, submitting, success, items.length, paymentMethod, selectedCustomerId])
 
   // ── Teclado global ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -363,17 +378,12 @@ export function SalesPage() {
       }
       if (e.key === "F12" && !showProductModal && items.length > 0 && !showConfirmModal) {
         e.preventDefault()
-        if (paymentMethod === "CREDIT" && !selectedCustomerId) {
-          setSubmitError("Debes seleccionar un cliente (F8) para realizar una venta a crédito.")
-          return
-        }
-        setShowConfirmModal(true)
-        setConfirmSelectedBtn("accept")
+        handleOpenConfirmModal()
       }
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [showProductModal, showConfirmModal, barcodeBuffer, barcodeError, items, handleBarcodeAdd, paymentMethod, selectedCustomerId, priceSelectorIndex, openProductModal])
+  }, [showProductModal, showConfirmModal, barcodeBuffer, barcodeError, items, handleBarcodeAdd, handleOpenConfirmModal, priceSelectorIndex, openProductModal])
 
   // ── Confirm modal teclado ──────────────────────────────────────────────────
   useEffect(() => {
@@ -496,6 +506,29 @@ export function SalesPage() {
           </div>
         )}
 
+        <div
+          className={`${styles.totalBanner} ${salesDisabled ? styles.disabledArea : ""}`}
+          aria-live="polite"
+        >
+          <div className={styles.totalBannerLeft}>
+            <span className={styles.totalCurrencyBadge}>GS</span>
+            <div className={styles.totalBannerMeta}>
+              <span className={styles.totalBannerLabel}>Total a cobrar</span>
+              <span className={styles.totalBannerSub}>
+                {items.length === 0
+                  ? "Sin productos cargados"
+                  : `${items.length} ${items.length === 1 ? "producto" : "productos"} · ${paymentMethod === "CREDIT" ? "Crédito" : "Contado"}`}
+              </span>
+            </div>
+          </div>
+          <div className={styles.totalBannerAmount}>
+            <span className={styles.totalBannerPrefix}>Gs.</span>
+            <span className={styles.totalBannerValue}>
+              {Math.round(total).toLocaleString("es-PY")}
+            </span>
+          </div>
+        </div>
+
         <SaleItemsTable
           items={items}
           setItems={setItems}
@@ -508,7 +541,7 @@ export function SalesPage() {
           submitting={submitting}
           success={success}
           salesDisabled={salesDisabled}
-          onOpenConfirmModal={() => setShowConfirmModal(true)}
+          onOpenConfirmModal={handleOpenConfirmModal}
           onTriggerPriceSelector={setPriceSelectorIndex}
         />
       </div>

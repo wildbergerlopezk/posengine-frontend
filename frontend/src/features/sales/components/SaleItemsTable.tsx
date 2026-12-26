@@ -120,7 +120,11 @@ export function SaleItemsTable({
       }
 
       if (editingField === "unitPrice") {
-        const safePrice = Math.max(val, item.product.price)
+        const basePrice =
+          item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
+            ? item.product.wholesalePrice
+            : item.product.price
+        const safePrice = Math.max(val, basePrice)
         return { ...item, unitPrice: safePrice }
       }
 
@@ -149,7 +153,20 @@ export function SaleItemsTable({
           Productos <span className={transactionTableStyles.itemsCount}>{items.length}</span>
         </span>
         <div className={transactionTableStyles.itemsActions}>
-          <span className={transactionTableStyles.shortcutHint}><kbd>F12</kbd> Cobrar</span>
+          <button
+            type="button"
+            className={`${tableStyles.newButton} ${styles.chargeActionBtn}`}
+            onClick={onOpenConfirmModal}
+            disabled={items.length === 0 || submitting || success || salesDisabled}
+            title="Cobrar venta (F12)"
+          >
+            {success
+              ? <><Check size={15} /> Guardado</>
+              : submitting
+                ? <><Loader2 size={15} className={tableStyles.spinner} /> Guardando…</>
+                : <><Check size={15} /> Cobrar <kbd className={transactionTableStyles.kbdInline} style={{ marginLeft: 6 }}>F12</kbd></>
+            }
+          </button>
           <button
             type="button"
             className={`${tableStyles.newButton} ${selectedCustomer ? styles.creditModeBtn : styles.cashModeBtn}`}
@@ -282,33 +299,41 @@ export function SaleItemsTable({
                   </td>
 
                   {/* Precio unitario — editable inline */}
-                  <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
-                    {editingRowIndex === idx && editingField === "unitPrice" ? (
-                      <input
-                        ref={editingInputRef}
-                        className={styles.inlineInput}
-                        type="number"
-                        value={editingValue}
-                        onChange={e => setEditingValue(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); commitEdit() }
-                          if (e.key === "Escape") cancelEdit()
-                        }}
-                        onBlur={commitEdit}
-                        min={item.product.price}
-                        step="any"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className={`${transactionTableStyles.editableCell} ${item.unitPrice > item.product.price ? styles.editableCellModified : ""}`}
-                        onClick={() => startEdit(idx, "unitPrice", item.unitPrice)}
-                        title={`Precio base: ${formatCurrency(item.product.price)}. Clic para modificar (solo se puede subir)`}
-                      >
-                        {formatCurrency(item.unitPrice)}
-                      </button>
-                    )}
-                  </td>
+                  {(() => {
+                    const basePrice =
+                      item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
+                        ? item.product.wholesalePrice
+                        : item.product.price
+                    return (
+                      <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
+                        {editingRowIndex === idx && editingField === "unitPrice" ? (
+                          <input
+                            ref={editingInputRef}
+                            className={styles.inlineInput}
+                            type="number"
+                            value={editingValue}
+                            onChange={e => setEditingValue(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); commitEdit() }
+                              if (e.key === "Escape") cancelEdit()
+                            }}
+                            onBlur={commitEdit}
+                            min={basePrice}
+                            step="any"
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${transactionTableStyles.editableCell} ${item.unitPrice > basePrice ? styles.editableCellModified : ""}`}
+                            onClick={() => startEdit(idx, "unitPrice", item.unitPrice)}
+                            title={`Precio base: ${formatCurrency(basePrice)}. Clic para modificar (solo se puede subir)`}
+                          >
+                            {formatCurrency(item.unitPrice)}
+                          </button>
+                        )}
+                      </td>
+                    )
+                  })()}
 
                   <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
                     <strong>{formatCurrency(item.quantity * item.unitPrice)}</strong>

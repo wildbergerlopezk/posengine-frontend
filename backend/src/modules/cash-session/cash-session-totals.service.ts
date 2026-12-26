@@ -1,8 +1,30 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
+
+function isMissingSalePaymentsTable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+
+  const prismaError = error as {
+    code?: unknown
+    meta?: { code?: unknown; message?: unknown }
+    message?: unknown
+  }
+  const databaseCode = prismaError.meta?.code
+  const databaseMessage = [prismaError.meta?.message, prismaError.message]
+    .filter((part): part is string => typeof part === 'string')
+    .join(' ')
+
+  return (
+    prismaError.code === 'P2010' &&
+    (databaseCode === '42P01' || databaseMessage.includes('42P01')) &&
+    /sale_payments/i.test(databaseMessage)
+  )
+}
 
 @Injectable()
 export class CashSessionTotalsService {
+  private readonly logger = new Logger(CashSessionTotalsService.name)
+
   constructor(private readonly prisma: PrismaService) {}
 
   async calculateTotals(
@@ -148,7 +170,22 @@ export class CashSessionTotalsService {
           (SELECT COALESCE(SUM("amount") FILTER (WHERE "paymentMethod" = 'CASH'), 0) FROM sale_tenders) AS "totalPhysicalCashSales",
           (SELECT COALESCE(SUM("amount") FILTER (WHERE "paymentMethod" IN ('CARD', 'TRANSFER')), 0) FROM sale_tenders) AS "totalElectronicSales",
           (SELECT COALESCE(SUM("remainingBalance") FILTER (WHERE "paymentMethod" = 'CREDIT'), 0) FROM scoped_sales) AS "totalCreditSales"
-      `,
+      `.catch((error: unknown) => {
+        if (!isMissingSalePaymentsTable(error)) throw error
+
+        this.logger.warn('Cash session mixed-payment breakdown unavailable: sale_payments table is missing; apply pending migrations.')
+        return db.$queryRaw`
+          SELECT
+            COALESCE(SUM("total") FILTER (WHERE "paymentMethod" IN ('CASH', 'CARD', 'TRANSFER')), 0) AS "totalCashSales",
+            COALESCE(SUM("total") FILTER (WHERE "paymentMethod" = 'CASH'), 0) AS "totalPhysicalCashSales",
+            COALESCE(SUM("total") FILTER (WHERE "paymentMethod" IN ('CARD', 'TRANSFER')), 0) AS "totalElectronicSales",
+            COALESCE(SUM("remainingBalance") FILTER (WHERE "paymentMethod" = 'CREDIT'), 0) AS "totalCreditSales"
+          FROM "sales"
+          WHERE "tenantId" = ${tenantId}
+            AND "cashSessionId" = ${sessionId}
+            AND "status" = 'COMPLETED'
+        `
+      }),
       customerPaymentsPromise,
       db.$queryRaw`
         SELECT

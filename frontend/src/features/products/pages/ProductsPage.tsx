@@ -10,6 +10,7 @@ import {
   AlertTriangle, UploadCloud, Loader2, AlertCircle, Tag, EyeOff, Eye
 } from "lucide-react"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
+import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import type { Product, Category, UnitType } from "@/src/shared/types"
@@ -203,33 +204,33 @@ export function ProductsPage() {
     return { items: data.items ?? data, total: data.total ?? 0 }
   }, [accessToken])
 
-  const fetchCategories = useCallback(async () => {
+  const fetchCategories = useCallback(async (signal?: AbortSignal) => {
+    if (!accessToken) return
     try {
-      const res = await fetch(`${API_BASE}/categories?limit=100`, { headers: authHeaders })
-      if (res.ok) {
-        const data = await res.json()
-        setCategories(data.items ?? data)
-      }
+      const controller = signal ? null : new AbortController()
+      const items = await fetchAllPaginated<Category>(`${API_BASE}/categories`, accessToken, signal ?? controller!.signal)
+      if (!signal?.aborted) setCategories(items)
     } catch (err) {
-      console.error("Error al cargar categorías", err)
+      if (!signal?.aborted) console.error("Error al cargar categorías", err)
     }
   }, [accessToken])
 
-  const fetchSuppliers = useCallback(async () => {
+  const fetchSuppliers = useCallback(async (signal?: AbortSignal) => {
+    if (!accessToken) return
     try {
-      const res = await fetch(`${API_BASE}/suppliers?limit=100`, { headers: authHeaders })
-      if (res.ok) {
-        const data = await res.json()
-        setSuppliers(data.items ?? data)
-      }
+      const controller = signal ? null : new AbortController()
+      const items = await fetchAllPaginated<any>(`${API_BASE}/suppliers`, accessToken, signal ?? controller!.signal)
+      if (!signal?.aborted) setSuppliers(items)
     } catch (err) {
-      console.error("Error al cargar proveedores", err)
+      if (!signal?.aborted) console.error("Error al cargar proveedores", err)
     }
   }, [accessToken])
 
   useEffect(() => {
-    fetchCategories()
-    fetchSuppliers()
+    const controller = new AbortController()
+    void fetchCategories(controller.signal)
+    void fetchSuppliers(controller.signal)
+    return () => controller.abort()
   }, [fetchCategories, fetchSuppliers])
 
   useEffect(() => {

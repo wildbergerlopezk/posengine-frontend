@@ -62,8 +62,8 @@ export function KeyboardShortcutsModal({ onClose }: KeyboardShortcutsModalProps)
               <ShortcutItem icon={LayoutDashboard} label="Dashboard" keys={["Ctrl", "D"]} />
               <ShortcutItem icon={Package} label="Productos" keys={["Ctrl", "I"]} />
               <ShortcutItem icon={Tags} label="Etiquetas de productos" keys={["Ctrl", "Alt", "E"]} />
-              <ShortcutItem icon={Users} label="Clientes" keys={["Ctrl", "C"]} />
-              <ShortcutItem icon={Truck} label="Proveedores" keys={["Ctrl", "P"]} />
+              <ShortcutItem icon={Users} label="Clientes" keys={["Alt", "Shift", "C"]} />
+              <ShortcutItem icon={Truck} label="Proveedores" keys={["Alt", "Shift", "P"]} />
               <ShortcutItem icon={Wallet} label="Caja" keys={["Ctrl", "K"]} />
             </div>
           </section>
@@ -71,7 +71,7 @@ export function KeyboardShortcutsModal({ onClose }: KeyboardShortcutsModalProps)
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>Ventas</h3>
             <div className={styles.shortcutList}>
-              <ShortcutItem icon={PlusCircle} label="Nueva venta" keys={["Ctrl", "V"]} />
+              <ShortcutItem icon={PlusCircle} label="Nueva venta" keys={["Alt", "Shift", "V"]} />
               <ShortcutItem icon={History} label="Historial de ventas" keys={["Ctrl", "H"]} />
             </div>
           </section>
