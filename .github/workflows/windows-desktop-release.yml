@@ -135,7 +135,7 @@ jobs:
           & 7z.exe x -y "-o$extract" $installer.FullName | Out-Null
           if ($LASTEXITCODE -ne 0) { throw '7-Zip could not inspect the generated NSIS package.' }
           $packaged = Get-ChildItem -LiteralPath $extract -Recurse -File | ForEach-Object { $_.Name.ToLowerInvariant() }
-          foreach ($name in @('node.exe', 'main.js', 'provision-postgres.ps1', 'postgres.exe', 'initdb.exe', 'pg_ctl.exe', 'psql.exe', 'pg_dump.exe', 'pg_restore.exe', 'migration_lock.toml')) {
+          foreach ($name in @('node.exe', 'main.js', 'desktop-main.cjs', 'provision-postgres.ps1', 'postgres.exe', 'initdb.exe', 'pg_ctl.exe', 'psql.exe', 'pg_dump.exe', 'pg_restore.exe', 'migration_lock.toml')) {
             if ($name -notin $packaged) { throw "Installer does not contain expected file: $name" }
           }
           "installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT

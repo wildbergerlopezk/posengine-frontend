@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "npm --prefix ../backend run build && node scripts/stage-windows-runtime.mjs && node scripts/build-desktop.mjs"
+    "beforeBuildCommand": "npm --prefix ../backend run build:desktop && node scripts/stage-windows-runtime.mjs && node scripts/build-desktop.mjs"
   },
   "bundle": {
     "targets": ["nsis"],

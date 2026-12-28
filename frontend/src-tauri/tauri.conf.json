@@ -7,7 +7,7 @@
     "frontendDist": "../out",
     "devUrl": "http://127.0.0.1:3000",
     "beforeDevCommand": "npm --prefix ../backend run build && node scripts/dev-desktop.mjs",
-    "beforeBuildCommand": "npm --prefix ../backend run build && node scripts/build-desktop.mjs"
+    "beforeBuildCommand": "npm --prefix ../backend run build:desktop && node scripts/build-desktop.mjs"
   },
   "app": {
     "windows": [

@@ -159,13 +159,24 @@ pub fn run() {
             };
             let entry = std::env::var_os("POSENGINE_BACKEND_ENTRY")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("dist/src/main.js"));
+                .unwrap_or_else(|| {
+                    let desktop_bundle = PathBuf::from("dist/desktop-main.cjs");
+                    if !cfg!(debug_assertions) && backend_directory.join(&desktop_bundle).is_file() {
+                        desktop_bundle
+                    } else {
+                        PathBuf::from("dist/src/main.js")
+                    }
+                });
             let app_local_data_directory = app.path().app_local_data_dir()?;
 
             let app_handle = app.handle().clone();
             std::thread::Builder::new()
                 .name("posengine-startup".into())
                 .spawn(move || {
+                    let startup_timer = std::time::Instant::now();
+                    let state_directory = app_local_data_directory.join("process-supervisor");
+                    let entry_label = entry.to_string_lossy().into_owned();
+
                     #[cfg(windows)]
                     let postgres_runtime: Option<DesktopDatabaseRuntime> = if !cfg!(debug_assertions)
                     {
@@ -177,6 +188,13 @@ pub fn run() {
                         ) {
                             Ok(runtime) => Some(runtime),
                             Err(error) => {
+                                supervisor::append_startup_log(
+                                    &state_directory,
+                                    &format!(
+                                        "outcome=error stage=postgres total_ms={} error={error}",
+                                        startup_timer.elapsed().as_millis()
+                                    ),
+                                );
                                 set_startup_status(&app_handle, "error", error);
                                 return;
                             }
@@ -186,23 +204,36 @@ pub fn run() {
                     };
                     #[cfg(not(windows))]
                     let postgres_runtime: Option<DesktopDatabaseRuntime> = None;
+                    let postgres_ms = startup_timer.elapsed().as_millis();
 
+                    #[cfg(windows)]
+                    let (pg_parallel_ms, pg_migration_ms, pg_needs_migrations) = postgres_runtime
+                        .as_ref()
+                        .map(|runtime| (runtime.parallel_ms, runtime.migration_ms, runtime.needs_migrations))
+                        .unwrap_or((0, 0, false));
+                    #[cfg(not(windows))]
+                    let (pg_parallel_ms, pg_migration_ms, pg_needs_migrations) = (0_u128, 0_u128, false);
+
+                    let seed_timer = std::time::Instant::now();
                     #[cfg(windows)]
                     if postgres_runtime.is_some() {
                         seed_uploads_from_installer(&app_local_data_directory.join("uploads"));
                     }
+                    let seed_ms = seed_timer.elapsed().as_millis();
 
                     set_startup_status(&app_handle, "starting", "Iniciando servidor local...");
 
-                    let state_directory = app_local_data_directory.join("process-supervisor");
+                    let supervisor_timer = std::time::Instant::now();
+                    let skip_node_version_check = postgres_runtime.is_some();
                     let config = SupervisorConfig {
                         executable,
-                        arguments: vec![entry.to_string_lossy().into_owned()],
+                        arguments: vec![entry_label.clone()],
                         working_directory: backend_directory,
-                        state_directory,
+                        state_directory: state_directory.clone(),
                         health_address: SocketAddr::from(([127, 0, 0, 1], backend_port)),
                         startup_timeout: Duration::from_secs(90),
                         restart_delay: Duration::from_secs(2),
+                        skip_node_version_check,
                         database_url: postgres_runtime
                             .as_ref()
                             .map(|runtime| runtime.runtime_url.clone()),
@@ -215,10 +246,18 @@ pub fn run() {
                     let supervisor = match SupervisorHandle::start(config) {
                         Ok(supervisor) => supervisor,
                         Err(error) => {
+                            supervisor::append_startup_log(
+                                &state_directory,
+                                &format!(
+                                    "outcome=error stage=supervisor_start entry={entry_label} postgres_ms={postgres_ms} seed_ms={seed_ms} total_ms={} error={error}",
+                                    startup_timer.elapsed().as_millis()
+                                ),
+                            );
                             set_startup_status(&app_handle, "error", error);
                             return;
                         }
                     };
+                    let supervisor_start_ms = supervisor_timer.elapsed().as_millis();
 
                     if let Some(managed) = app_handle.try_state::<ManagedSupervisor>() {
                         let mut guard = managed
@@ -228,6 +267,7 @@ pub fn run() {
                         *guard = Some(supervisor);
                     }
 
+                    let ready_timer = std::time::Instant::now();
                     let state_handle = app_handle
                         .try_state::<ManagedSupervisor>()
                         .and_then(|managed| {
@@ -243,15 +283,30 @@ pub fn run() {
                             SupervisorHandle::wait_for_state_ready(&handle, Duration::from_secs(100))
                         })
                         .unwrap_or(Ok(()));
+                    let backend_ready_ms = ready_timer.elapsed().as_millis();
 
                     if let Err(error) = wait_result {
                         shutdown_managed_supervisor(
                             app_handle.try_state::<ManagedSupervisor>().as_deref(),
                         );
+                        supervisor::append_startup_log(
+                            &state_directory,
+                            &format!(
+                                "outcome=error stage=backend_ready entry={entry_label} postgres_ms={postgres_ms} pg_parallel_ms={pg_parallel_ms} pg_migration_ms={pg_migration_ms} needs_migrations={pg_needs_migrations} seed_ms={seed_ms} supervisor_start_ms={supervisor_start_ms} backend_ready_ms={backend_ready_ms} total_ms={} error={error}",
+                                startup_timer.elapsed().as_millis()
+                            ),
+                        );
                         set_startup_status(&app_handle, "error", error);
                         return;
                     }
 
+                    supervisor::append_startup_log(
+                        &state_directory,
+                        &format!(
+                            "outcome=ready entry={entry_label} postgres_ms={postgres_ms} pg_parallel_ms={pg_parallel_ms} pg_migration_ms={pg_migration_ms} needs_migrations={pg_needs_migrations} seed_ms={seed_ms} supervisor_start_ms={supervisor_start_ms} backend_ready_ms={backend_ready_ms} total_ms={}",
+                            startup_timer.elapsed().as_millis()
+                        ),
+                    );
                     set_startup_status(&app_handle, "ready", "Sistema listo.");
                 })
                 .map_err(|error| {

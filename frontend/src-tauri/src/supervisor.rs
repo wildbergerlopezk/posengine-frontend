@@ -11,12 +11,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 const SHUTDOWN_MESSAGE: &[u8] = b"POSENGINE_SHUTDOWN\n";
-const HEALTH_TIMEOUT: Duration = Duration::from_millis(500);
+const HEALTH_TIMEOUT: Duration = Duration::from_millis(2000);
 const CHILD_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const MONITOR_INTERVAL: Duration = Duration::from_millis(200);
 const CHILD_LOG_FILENAME: &str = "backend-child.log";
 const PREVIOUS_CHILD_LOG_FILENAME: &str = "backend-child.previous.log";
 const MAX_CHILD_LOG_BYTES: u64 = 5 * 1024 * 1024;
+const STARTUP_LOG_FILENAME: &str = "startup.log";
+const PREVIOUS_STARTUP_LOG_FILENAME: &str = "startup.previous.log";
+const MAX_STARTUP_LOG_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct SupervisorConfig {
@@ -27,6 +30,7 @@ pub struct SupervisorConfig {
     pub health_address: SocketAddr,
     pub startup_timeout: Duration,
     pub restart_delay: Duration,
+    pub skip_node_version_check: bool,
     pub database_url: Option<SecretString>,
     pub jwt_secret: Option<SecretString>,
     pub expected_database_id: Option<String>,
@@ -40,6 +44,12 @@ pub(crate) struct DesktopDatabaseRuntime {
     pub(crate) runtime_url: SecretString,
     pub(crate) jwt_secret: SecretString,
     pub(crate) port: u16,
+    #[cfg(windows)]
+    pub(crate) parallel_ms: u128,
+    #[cfg(windows)]
+    pub(crate) migration_ms: u128,
+    #[cfg(windows)]
+    pub(crate) needs_migrations: bool,
 }
 
 impl SecretString {
@@ -120,7 +130,7 @@ pub struct SupervisorHandle {
 impl SupervisorHandle {
     pub fn start(config: SupervisorConfig) -> Result<Self, String> {
         config.validate()?;
-        if !cfg!(test) {
+        if !cfg!(test) && !config.skip_node_version_check {
             validate_node_runtime(&config.executable)?;
         }
         fs::create_dir_all(&config.state_directory)
@@ -429,6 +439,7 @@ fn start_child(config: &SupervisorConfig) -> Result<Child, std::io::Error> {
         .env("POSENGINE_SUPERVISOR_STATE_DIR", &config.state_directory)
         .env("POSENGINE_UPLOADS_DIR", data_root.join("uploads"))
         .env("CACHE_DIR", data_root.join("prisma-cache"))
+        .env("NODE_COMPILE_CACHE", data_root.join("node-compile-cache"))
         .env("HOST", "127.0.0.1")
         .env("PORT", config.health_address.port().to_string())
         .env("BUSINESS_TIME_ZONE", "America/Asuncion")
@@ -573,9 +584,41 @@ fn child_log_stdio(state_directory: &Path) -> Result<(Stdio, Stdio), std::io::Er
     Ok((Stdio::from(log), Stdio::from(stderr)))
 }
 
-fn validate_node_runtime(executable: &Path) -> Result<(), String> {
-    let output = Command::new(executable)
-        .arg("--version")
+pub(crate) fn append_startup_log(state_directory: &Path, line: &str) {
+    if fs::create_dir_all(state_directory).is_err() {
+        return;
+    }
+    let log_path = state_directory.join(STARTUP_LOG_FILENAME);
+    if fs::metadata(&log_path)
+        .map(|metadata| metadata.len() > MAX_STARTUP_LOG_BYTES)
+        .unwrap_or(false)
+    {
+        let previous = state_directory.join(PREVIOUS_STARTUP_LOG_FILENAME);
+        let _ = fs::remove_file(&previous);
+        let _ = fs::rename(&log_path, previous);
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    if let Ok(mut file) = options.open(&log_path) {
+        let _ = writeln!(file, "[{}] {line}", timestamp());
+    }
+}
+
+pub(crate) fn validate_node_runtime(executable: &Path) -> Result<(), String> {
+    let mut command = Command::new(executable);
+    command.arg("--version");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = command
         .output()
         .map_err(|error| format!("Cannot execute Node runtime: {error}"))?;
     if !output.status.success() {
@@ -1187,6 +1230,7 @@ pub(crate) mod tests {
             health_address,
             startup_timeout: Duration::from_secs(2),
             restart_delay: Duration::from_millis(50),
+            skip_node_version_check: false,
             database_url: None,
             jwt_secret: None,
             expected_database_id: None,

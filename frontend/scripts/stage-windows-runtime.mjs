@@ -240,6 +240,8 @@ const nodePruneResult = await pruneNodeModulesDirectory(join(packagedBackend, 'n
 console.log(
   `Pruned backend node_modules (.map/.d.*ts): ${formatMb(nodePruneResult.beforeBytes)} -> ${formatMb(nodePruneResult.afterBytes)} (saved ${formatMb(nodePruneResult.removedBytes)}, ${nodePruneResult.removedFiles} files).`,
 );
+await access(join(packagedBackend, 'dist', 'desktop-main.cjs'));
+run(nodeExecutable, ['--check', 'dist/desktop-main.cjs'], packagedBackend, runtimeEnv);
 run(
   nodeExecutable,
   ['-e', "require('bcrypt'); require('sharp'); require('./dist/src/generated/prisma/client'); require('jspdf'); require('pg');"],

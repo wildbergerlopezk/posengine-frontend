@@ -10,6 +10,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "build:desktop": "npm run build && node scripts/bundle-desktop.mjs",
     "prebuild": "npm run prisma:generate",
     "build:compiled": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -78,6 +79,7 @@
     "@types/pg": "^8.20.3",
     "@types/sharp": "^0.31.1",
     "@types/supertest": "^7.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",

@@ -48,6 +48,12 @@ struct ProtectedSecrets {
     runtime_password: String,
 }
 
+enum MigrationCheckOutcome {
+    UpToDate,
+    NeedsInitialMigrate,
+    NeedsBackupAndMigrate(usize),
+}
+
 pub(crate) fn start_and_migrate(
     resource_directory: &Path,
     node_executable: &Path,
@@ -73,71 +79,157 @@ pub(crate) fn start_and_migrate(
     let pg_directory = root.join(r"runtime\pgsql");
     let pg_bin = pg_directory.join("bin");
     let parallel_timer = Instant::now();
-    std::thread::scope(|scope| -> Result<(), String> {
+    let (
+        version_res,
+        control_res,
+        service_res,
+        node_res,
+        jwt_res,
+        pg_ready_res,
+    ) = std::thread::scope(|scope| {
         let h_version = scope.spawn(|| validate_cluster_version(&manifest, &pg_bin));
         let h_control = scope.spawn(|| validate_cluster_control(&manifest, &pg_bin));
         let h_service = scope.spawn(|| validate_service(&manifest, &pg_bin));
-        let h_ready = scope.spawn(|| {
+        let h_node = scope.spawn(|| crate::supervisor::validate_node_runtime(node_executable));
+        let h_jwt = scope.spawn(|| crate::runtime_secrets::load_or_create(app_local_data_directory));
+        let h_ready = scope.spawn(|| -> Result<(ProtectedSecrets, Zeroizing<String>, MigrationCheckOutcome, u128), String> {
             let already_running = ensure_service_running()?;
-            wait_for_postgres(&pg_bin, manifest.port, already_running)
+            wait_for_postgres(&pg_bin, manifest.port, already_running)?;
+            let encrypted_secrets = std::fs::read(&secrets_path).map_err(|_| {
+                "Protected PostgreSQL credentials are missing; the database was left untouched."
+                    .to_string()
+            })?;
+            let mut plaintext = Zeroizing::new(dpapi_unprotect(&encrypted_secrets)?);
+            let mut secrets: ProtectedSecrets = serde_json::from_slice(&plaintext)
+                .map_err(|_| "Protected PostgreSQL credentials could not be decoded.".to_string())?;
+            plaintext.zeroize();
+            if !is_hex_secret(&secrets.migration_password)
+                || !is_hex_secret(&secrets.runtime_password)
+            {
+                secrets.migration_password.zeroize();
+                secrets.runtime_password.zeroize();
+                return Err("Protected PostgreSQL credentials have an invalid format.".into());
+            }
+            let mut migration_url = Zeroizing::new(format!(
+                "postgresql://{MIGRATION_ROLE}:{}@127.0.0.1:{}/{DATABASE_NAME}?sslmode=disable",
+                secrets.migration_password, manifest.port
+            ));
+            let check_timer = Instant::now();
+            let outcome = match check_pending_migrations(
+                &pg_bin,
+                manifest.port,
+                &secrets.migration_password,
+                backend_directory,
+                app_local_data_directory,
+                &migration_url,
+            ) {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    secrets.migration_password.zeroize();
+                    secrets.runtime_password.zeroize();
+                    migration_url.zeroize();
+                    return Err(error);
+                }
+            };
+            let check_ms = check_timer.elapsed().as_millis();
+            Ok((secrets, migration_url, outcome, check_ms))
         });
 
-        let results = [
-            h_version.join().map_err(|_| "Cluster version check thread panicked.".to_string())?,
-            h_control.join().map_err(|_| "Cluster identity check thread panicked.".to_string())?,
-            h_service.join().map_err(|_| "Service validation thread panicked.".to_string())?,
-            h_ready.join().map_err(|_| "PostgreSQL readiness check thread panicked.".to_string())?,
-        ];
-        for result in results {
-            result?;
-        }
-        Ok(())
-    })?;
+        let v = h_version
+            .join()
+            .unwrap_or_else(|_| Err("Cluster version check thread panicked.".to_string()));
+        let c = h_control
+            .join()
+            .unwrap_or_else(|_| Err("Cluster identity check thread panicked.".to_string()));
+        let s = h_service
+            .join()
+            .unwrap_or_else(|_| Err("Service validation thread panicked.".to_string()));
+        let n = h_node
+            .join()
+            .unwrap_or_else(|_| Err("Node runtime check thread panicked.".to_string()));
+        let j = h_jwt
+            .join()
+            .unwrap_or_else(|_| Err("Runtime secrets thread panicked.".to_string()));
+        let r = h_ready
+            .join()
+            .unwrap_or_else(|_| Err("PostgreSQL readiness check thread panicked.".to_string()));
+        (v, c, s, n, j, r)
+    });
     let parallel_ms = parallel_timer.elapsed().as_millis();
 
-    let encrypted_secrets = std::fs::read(&secrets_path).map_err(|_| {
-        "Protected PostgreSQL credentials are missing; the database was left untouched.".to_string()
-    })?;
-    let mut plaintext = Zeroizing::new(dpapi_unprotect(&encrypted_secrets)?);
-    let mut secrets: ProtectedSecrets = serde_json::from_slice(&plaintext)
-        .map_err(|_| "Protected PostgreSQL credentials could not be decoded.".to_string())?;
-    plaintext.zeroize();
-    if !is_hex_secret(&secrets.migration_password) || !is_hex_secret(&secrets.runtime_password) {
-        secrets.migration_password.zeroize();
-        secrets.runtime_password.zeroize();
-        return Err("Protected PostgreSQL credentials have an invalid format.".into());
+    let mut pg_ready_res = pg_ready_res;
+    if let Err(error) = version_res.and(control_res).and(service_res).and(node_res) {
+        if let Ok((ref mut secrets, ref mut migration_url, _, _)) = pg_ready_res {
+            secrets.migration_password.zeroize();
+            secrets.runtime_password.zeroize();
+            migration_url.zeroize();
+        }
+        return Err(error);
     }
+    let jwt_secret = match jwt_res {
+        Ok(jwt) => jwt,
+        Err(error) => {
+            if let Ok((ref mut secrets, ref mut migration_url, _, _)) = pg_ready_res {
+                secrets.migration_password.zeroize();
+                secrets.runtime_password.zeroize();
+                migration_url.zeroize();
+            }
+            return Err(error);
+        }
+    };
+    let (mut secrets, mut migration_url, migration_outcome, check_ms) = pg_ready_res?;
 
-    let mut migration_url = Zeroizing::new(format!(
-        "postgresql://{MIGRATION_ROLE}:{}@127.0.0.1:{}/{DATABASE_NAME}?sslmode=disable",
-        secrets.migration_password, manifest.port
-    ));
     let migration_timer = Instant::now();
-    let needs_migrations = ensure_pre_migration_backup(
-        &pg_bin,
-        manifest.port,
-        &secrets.migration_password,
-        backend_directory,
-        app_local_data_directory,
-        &migration_url,
-    )?;
-    if needs_migrations {
-        run_migrations(
-            resource_directory,
-            node_executable,
-            backend_directory,
-            app_local_data_directory,
-            &migration_url,
-        )?;
-    }
-    let migration_ms = migration_timer.elapsed().as_millis();
+    let needs_migrations = match migration_outcome {
+        MigrationCheckOutcome::UpToDate => false,
+        MigrationCheckOutcome::NeedsInitialMigrate => {
+            if let Err(error) = run_migrations(
+                resource_directory,
+                node_executable,
+                backend_directory,
+                app_local_data_directory,
+                &migration_url,
+            ) {
+                secrets.migration_password.zeroize();
+                secrets.runtime_password.zeroize();
+                migration_url.zeroize();
+                return Err(error);
+            }
+            true
+        }
+        MigrationCheckOutcome::NeedsBackupAndMigrate(pending_count) => {
+            if let Err(error) = create_pre_migration_backup(
+                &pg_bin,
+                manifest.port,
+                &secrets.migration_password,
+                app_local_data_directory,
+                &migration_url,
+                pending_count,
+            )
+            .and_then(|()| {
+                run_migrations(
+                    resource_directory,
+                    node_executable,
+                    backend_directory,
+                    app_local_data_directory,
+                    &migration_url,
+                )
+            }) {
+                secrets.migration_password.zeroize();
+                secrets.runtime_password.zeroize();
+                migration_url.zeroize();
+                return Err(error);
+            }
+            true
+        }
+    };
+    let migration_ms = check_ms + migration_timer.elapsed().as_millis();
     migration_url.zeroize();
 
     let runtime_url = SecretString::new(format!(
         "postgresql://{RUNTIME_ROLE}:{}@127.0.0.1:{}/{DATABASE_NAME}?sslmode=disable",
         secrets.runtime_password, manifest.port
     ));
-    let jwt_secret = crate::runtime_secrets::load_or_create(app_local_data_directory)?;
     secrets.migration_password.zeroize();
     secrets.runtime_password.zeroize();
 
@@ -150,6 +242,9 @@ pub(crate) fn start_and_migrate(
         runtime_url,
         jwt_secret,
         port: manifest.port,
+        parallel_ms,
+        migration_ms,
+        needs_migrations,
     })
 }
 
@@ -435,17 +530,17 @@ impl Drop for TempFileCleanup {
     }
 }
 
-fn ensure_pre_migration_backup(
+fn check_pending_migrations(
     pg_bin: &Path,
     port: u16,
     migration_password: &str,
     backend_directory: &Path,
     app_local_data_directory: &Path,
     database_url: &str,
-) -> Result<bool, String> {
+) -> Result<MigrationCheckOutcome, String> {
     let local_migrations = enumerate_local_migrations(backend_directory)?;
     if local_migrations.is_empty() {
-        return Ok(false);
+        return Ok(MigrationCheckOutcome::UpToDate);
     }
 
     let psql = pg_bin.join("psql.exe");
@@ -486,7 +581,7 @@ fn ensure_pre_migration_backup(
                 database_url,
             )?;
             if regclass_output.trim().is_empty() {
-                return Ok(true);
+                return Ok(MigrationCheckOutcome::NeedsInitialMigrate);
             }
             return Err(original_err);
         }
@@ -494,9 +589,19 @@ fn ensure_pre_migration_backup(
     let finished_migrations = parse_psql_migration_names(&applied_output);
     let pending = compute_pending_migrations(&local_migrations, &finished_migrations);
     if pending.is_empty() {
-        return Ok(false);
+        return Ok(MigrationCheckOutcome::UpToDate);
     }
+    Ok(MigrationCheckOutcome::NeedsBackupAndMigrate(pending.len()))
+}
 
+fn create_pre_migration_backup(
+    pg_bin: &Path,
+    port: u16,
+    migration_password: &str,
+    app_local_data_directory: &Path,
+    database_url: &str,
+    pending_count: usize,
+) -> Result<(), String> {
     let pg_dump = pg_bin.join("pg_dump.exe");
     let pg_restore = pg_bin.join("pg_restore.exe");
     if !pg_dump.is_file() || !pg_restore.is_file() {
@@ -505,6 +610,17 @@ fn ensure_pre_migration_backup(
                 .to_string(),
         );
     }
+
+    let pgpass_dir = app_local_data_directory.join("pgpass");
+    let pgpass = TempPgPassFile::create(
+        &pgpass_dir,
+        "127.0.0.1",
+        port,
+        DATABASE_NAME,
+        MIGRATION_ROLE,
+        migration_password,
+    )?;
+    let port_str = port.to_string();
 
     let backup_dir = app_local_data_directory.join("backups").join("pre-migration");
     std::fs::create_dir_all(&backup_dir).map_err(|_| {
@@ -572,9 +688,9 @@ fn ensure_pre_migration_backup(
     log::info!(
         "Created pre-migration database backup at {} ({} pending migration(s)).",
         final_path.display(),
-        pending.len()
+        pending_count
     );
-    Ok(true)
+    Ok(())
 }
 
 fn validate_backup_archive(
