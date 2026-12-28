@@ -5,6 +5,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { UserRole } from '../../generated/prisma/enums'
 import { ReportRangeQueryDto } from './dto/report-range-query.dto'
+import { ProductPerformanceQueryDto } from './dto/product-performance-query.dto'
+import { StagnantStockQueryDto } from './dto/stagnant-stock-query.dto'
 import { ReportsService } from './reports.service'
 
 @ApiTags('Reports')
@@ -33,6 +35,28 @@ export class ReportsController {
     @Query() query: ReportRangeQueryDto,
   ) {
     return this.reportsService.getProductProfitability(tenantId, query)
+  }
+
+  @Get('product-performance')
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @ApiOperation({ summary: 'Ranking SQL de productos más vendidos y menos vendidos' })
+  @ApiResponse({ status: 200, description: 'Top más vendidos y menos vendidos del período' })
+  getProductPerformance(
+    @CurrentUser('tenantId') tenantId: string,
+    @Query() query: ProductPerformanceQueryDto,
+  ) {
+    return this.reportsService.getProductPerformance(tenantId, query)
+  }
+
+  @Get('stagnant-stock')
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @ApiOperation({ summary: 'Listado y resumen de productos con stock estancado sin ventas' })
+  @ApiResponse({ status: 200, description: 'Productos estancados y capital inmovilizado' })
+  getStagnantStock(
+    @CurrentUser('tenantId') tenantId: string,
+    @Query() query: StagnantStockQueryDto,
+  ) {
+    return this.reportsService.getStagnantStock(tenantId, query)
   }
 
   @Get('export.csv')

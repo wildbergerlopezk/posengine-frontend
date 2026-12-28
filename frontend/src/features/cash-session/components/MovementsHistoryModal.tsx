@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { X, ArrowUpRight, ArrowDownLeft, History, TrendingUp, TrendingDown, ListFilter } from 'lucide-react'
+import { X, ArrowUpRight, ArrowDownLeft, History, TrendingUp, TrendingDown, ListFilter } from '@/src/shared/components/icons'
 import styles from './MovementsHistoryModal.module.css'
 import type { CashSession } from '../hooks/useCashSession'
 

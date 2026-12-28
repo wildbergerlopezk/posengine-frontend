@@ -4,13 +4,13 @@ import {
   UtensilsCrossed, BedDouble, Wine, Scissors, Wrench, Pill,
   Dumbbell, Coffee, Scale, Dog, HardHat, Home, Calculator,
   BookOpen, Monitor, Car, History, ArrowLeftRight, ShoppingBag,
-  Banknote, Vault, Printer, FileText, PlusCircle, Tags, type LucideIcon,
-} from "lucide-react"
+  Banknote, Vault, Printer, FileText, PlusCircle, Tags, type AppIcon,
+} from "@/src/shared/components/icons"
 
 export interface NavModule {
   href: string
   label: string
-  icon: LucideIcon
+  icon: AppIcon
   subItems?: NavModule[]
 }
 
@@ -39,7 +39,7 @@ export type BusinessType =
 export interface BusinessTypeConfig {
   label: string
   description: string
-  icon: LucideIcon
+  icon: AppIcon
   modules: NavModule[]
 }
 

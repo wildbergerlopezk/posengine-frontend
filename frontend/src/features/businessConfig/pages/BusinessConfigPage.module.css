@@ -1,22 +1,114 @@
 .page {
-  min-height: 100vh;
-  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.page > :global(header) {
+  flex: 0 0 64px;
 }
 
 .container {
-  padding: 1.5rem;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  padding: 0.875rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  min-width: 0;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.loadingContainer {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.topBar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.tabsBar {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-muted);
+}
+
+.tabBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tabBtn:hover:not(.tabBtnActive) {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+}
+
+.tabBtnActive {
+  background-color: var(--color-primary);
+  color: white;
+  font-weight: 600;
+}
+
+.tabContent {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.securityPanel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+
+.securityPanel > :global(*) {
+  margin: 0 !important;
 }
 
 @media (max-width: 1200px) {
-  .container { padding: 1rem; gap: 1rem; }
-}
-
-@media (max-height: 700px) {
-  .container { gap: 0.75rem; }
+  .container { padding: 0.75rem 1rem; gap: 0.625rem; }
 }
 
 @media (min-width: 640px) {
@@ -55,7 +147,7 @@
 .formGrid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 2rem;
+  gap: 0.875rem;
 }
 
 @media (min-width: 1024px) {
@@ -67,25 +159,13 @@
 .leftColumn {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .rightColumn {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-}
-
-.topSubGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-}
-
-@media (min-width: 640px) {
-  .topSubGrid {
-    grid-template-columns: 1fr 1fr;
-  }
+  gap: 0.75rem;
 }
 
 /* Card Styles */
@@ -99,14 +179,15 @@
 }
 
 .cardHeader {
-  padding: 1.5rem;
+  padding: 0.85rem 1.15rem 0.65rem;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.2rem;
 }
 
 .cardTitle {
-  font-size: 1.125rem;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
   font-weight: 600;
   margin: 0;
   display: flex;
@@ -115,28 +196,29 @@
 }
 
 .cardDescription {
-  font-size: 0.8125rem;
+  font-size: 0.76rem;
   color: var(--muted-foreground);
   margin: 0;
 }
 
 .cardContent {
-  padding: 0 1.5rem 1.5rem 1.5rem;
+  padding: 0 1.15rem 0.95rem;
 }
 
 /* Logo Upload */
 .logoWrapper {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 1rem;
 }
 
 .logoBox {
   position: relative;
-  width: 8rem;
-  height: 8rem;
+  flex: 0 0 auto;
+  width: 5.75rem;
+  height: 5.75rem;
   border-radius: 0.75rem;
   border: 2px dashed var(--border);
   background-color: var(--muted);
@@ -199,9 +281,11 @@
 }
 
 .logoHint {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
   color: var(--muted-foreground);
-  text-align: center;
+  text-align: left;
+  max-width: 24rem;
   margin: 0;
 }
 
@@ -209,7 +293,7 @@
 .fieldsGrid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 1.25rem;
+  gap: 0.6rem;
   border: none;
   margin: 0;
   padding: 0;
@@ -220,7 +304,7 @@
   display: grid;
   grid-template-columns: 1fr 2fr;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 @media (max-width: 640px) {
@@ -257,17 +341,18 @@
 
 .input {
   width: 100%;
-  padding: 0.5rem 0.75rem;
+  height: 2.15rem;
+  padding: 0.35rem 0.7rem;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background-color: var(--card);
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .inputWithIcon {
-  padding-left: 2.25rem;
+  padding-left: 2.15rem;
 }
 
 .input:focus {
@@ -277,7 +362,10 @@
 }
 
 .textarea {
-  min-height: 80px;
+  height: auto;
+  min-height: 54px;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
   resize: vertical;
 }
 
@@ -290,47 +378,16 @@
   padding-right: 2.5rem;
 }
 
-/* Plan details list */
-.planDetailsList {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.planDetailItem {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.875rem;
-}
-
-.planDetailLabel {
-  color: var(--muted-foreground);
-}
-
-.planDetailVal {
-  font-weight: 500;
-  color: var(--foreground);
-}
-
-.planBadge {
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.125rem 0.5rem;
-  border-radius: 9999px;
-  background-color: rgba(29, 185, 84, 0.1);
-  color: var(--primary);
-}
-
 /* Button styles */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
+  gap: 0.45rem;
+  height: 2.15rem;
+  font-size: 0.82rem;
   font-weight: 500;
-  padding: 0.5rem 1rem;
+  padding: 0 0.875rem;
   border-radius: var(--radius);
   transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
   cursor: pointer;
@@ -372,3 +429,102 @@
 }
 
 
+
+/* ── In-development overlay (Mi Negocio tab) ─────────────────────────────── */
+.devOverlayWrapper {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+}
+
+.devBlurred {
+  filter: blur(2.5px);
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.disabledFieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.devOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.devNoticeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 24rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-border);
+  background-color: color-mix(in srgb, var(--color-card) 92%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  text-align: center;
+}
+
+.devBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  background-color: rgba(202, 138, 4, 0.2);
+  color: #eab308;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.devNoticeTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-foreground);
+}
+
+.devNoticeText {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-muted-foreground);
+}
+
+@media (max-height: 800px) {
+  .page > :global(header) {
+    flex: 0 0 52px;
+  }
+  .container {
+    padding: 0.55rem 1rem;
+    gap: 0.5rem;
+  }
+  .tabBtn {
+    height: 1.85rem;
+    font-size: 0.78rem;
+  }
+  .cardHeader {
+    padding: 0.6rem 0.95rem 0.45rem;
+  }
+  .cardContent {
+    padding: 0 0.95rem 0.7rem;
+  }
+  .fieldsGrid {
+    gap: 0.45rem;
+  }
+  .formGrid {
+    gap: 0.65rem;
+  }
+}

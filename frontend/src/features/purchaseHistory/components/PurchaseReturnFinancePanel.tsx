@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, CheckCircle2, Loader2, Wallet } from "lucide-react"
+import { AlertCircle, CheckCircle2, Loader2, Wallet } from "@/src/shared/components/icons"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCommercialCapabilities } from "@/src/shared/hooks/useCommercialCapabilities"

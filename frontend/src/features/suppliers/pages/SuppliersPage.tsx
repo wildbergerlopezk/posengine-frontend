@@ -3,6 +3,8 @@
 import type React from "react"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import {
   Plus,
   Search,
@@ -13,7 +15,7 @@ import {
   Loader2,
   AlertCircle,
   AlertTriangle,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import type { Supplier } from "@/src/shared/types"
@@ -243,24 +245,31 @@ export function SuppliersPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Proveedores" />
 
-      <div className={styles.container}>
-        <div className={styles.toolbar}>
-          <p className={styles.description}>
-            Registra tus proveedores de productos con RUC, teléfono y dirección.
-          </p>
-          <div className={styles.toolbarActions}>
-            <div className={tableStyles.searchWrapper}>
-              <Search size={16} className={tableStyles.searchIcon} />
-              <input
-                placeholder="Buscar proveedores…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={tableStyles.searchInput}
-              />
-            </div>
+      <div className={dataTableStyles.container}>
+        {error && (
+          <div className={tableStyles.errorBanner} role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+            <button type="button" className={styles.actionBtn} onClick={() => void fetchSuppliers()}>
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        <div className={dataTableStyles.filterBar}>
+          <div className={tableStyles.searchWrapper}>
+            <Search size={16} className={tableStyles.searchIcon} />
+            <input
+              placeholder="Buscar proveedores…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={tableStyles.searchInput}
+            />
+          </div>
+          <div className={dataTableStyles.filterBarEnd}>
             <button
               type="button"
               className={tableStyles.newButton}
@@ -274,119 +283,104 @@ export function SuppliersPage() {
           </div>
         </div>
 
-        <div className={`${tableStyles.tableCard} ${styles.suppliersTableCard}`}>
-          {loading ? (
-            <div className={tableStyles.loadingState}>
-              <Loader2 size={32} className={tableStyles.spinner} />
-              <p>Cargando proveedores…</p>
-            </div>
-          ) : error ? (
-            <div className={tableStyles.emptyState}>
-              <AlertCircle size={48} className={tableStyles.emptyStateIcon} />
-              <p className={tableStyles.emptyStateTitle}>{error}</p>
-              <button type="button" className={tableStyles.newButton} onClick={() => void fetchSuppliers()}>
-                Reintentar
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className={styles.tableToolbar}>
-                <span className={styles.tableTitle}>
-                  Proveedores <span className={styles.tableCount}>{total}</span>
-                </span>
-              </div>
-              <table className={`${tableStyles.table} ${styles.suppliersTable}`}>
-                <thead className={tableStyles.tableHeader}>
-                  <tr>
-                    <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Proveedor</th>
-                    <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>RUC</th>
-                    <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Teléfono</th>
-                    <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Dirección</th>
-                    <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight} ${styles.headerCellOverride}`}>Acciones</th>
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Listado de proveedores"
+          footer={
+            total > 0 ? (
+              <Pagination
+                className={dataTableStyles.fixedRegion}
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={PAGE_SIZE}
+                itemLabel="proveedores"
+                loading={loading}
+                disabled={loading}
+                alwaysShow
+                onPageChange={setPage}
+              />
+            ) : undefined
+          }
+        >
+          <table className={`${tableStyles.table} ${styles.suppliersTable} ${dataTableStyles.densityCompact}`}>
+            <thead className={tableStyles.tableHeader}>
+              <tr>
+                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: "30%" }}>Proveedor</th>
+                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: "16%" }}>RUC</th>
+                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: "18%" }}>Teléfono</th>
+                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: "26%" }}>Dirección</th>
+                <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight} ${styles.headerCellOverride}`} style={{ width: "10%" }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody
+              className={loading && items.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              aria-busy={loading}
+            >
+              {loading && items.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className={dataTableStyles.emptyState}>
+                      <Loader2 size={28} className={dataTableStyles.spinner} />
+                      <p>Cargando proveedores…</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className={dataTableStyles.emptyState}>
+                      <Truck size={32} />
+                      <p>No hay proveedores{debouncedSearch ? " con ese criterio" : ""}</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                items.map((s) => (
+                  <tr key={s.id} className={tableStyles.tableRow}>
+                    <td className={tableStyles.tableCell}>
+                      <div className={styles.supplierCell}>
+                        <span className={styles.supplierName} title={s.name}>{s.name}</span>
+                      </div>
+                    </td>
+                    <td className={tableStyles.tableCell}>
+                      {s.RUC ? <span className={styles.rucChip}>{s.RUC}</span> : <span className={styles.metaMuted}>—</span>}
+                    </td>
+                    <td className={tableStyles.tableCell}>
+                      <span className={styles.metaMuted} title={s.phone ?? undefined}>{s.phone ?? "—"}</span>
+                    </td>
+                    <td className={tableStyles.tableCell}>
+                      <span className={styles.metaMuted} title={s.address ?? undefined}>{s.address ?? "—"}</span>
+                    </td>
+                    <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
+                      <div className={`${styles.actionButtons} ${styles.actionButtonsEnd}`}>
+                        <button
+                          type="button"
+                          className={styles.actionBtn}
+                          onClick={() => handleEdit(s)}
+                          title="Editar"
+                          aria-label="Editar proveedor"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.actionBtn} ${styles.actionBtnDestructive}`}
+                          onClick={() => handleDelete(s)}
+                          title="Eliminar"
+                          aria-label="Eliminar proveedor"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {items.length === 0 ? (
-                    <tr>
-                      <td colSpan={5}>
-                        <div className={tableStyles.emptyState}>
-                          <Truck size={32} className={tableStyles.emptyStateIcon} />
-                          <p>No hay proveedores{debouncedSearch ? " con ese criterio" : ""}</p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    items.map((s) => (
-                      <tr key={s.id} className={tableStyles.tableRow}>
-                        <td className={tableStyles.tableCell}>
-                          <div className={styles.supplierCell}>
-                            <span className={styles.supplierName}>{s.name}</span>
-                          </div>
-                        </td>
-                        <td className={tableStyles.tableCell}>
-                          {s.RUC ? <span className={styles.rucChip}>{s.RUC}</span> : <span className={styles.metaMuted}>—</span>}
-                        </td>
-                        <td className={tableStyles.tableCell}>
-                          <span className={styles.metaMuted}>{s.phone ?? "—"}</span>
-                        </td>
-                        <td className={tableStyles.tableCell}>
-                          <span className={styles.metaMuted}>{s.address ?? "—"}</span>
-                        </td>
-                        <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
-                          <div className={styles.actionButtons}>
-                            <button
-                              type="button"
-                              className={styles.actionBtn}
-                              onClick={() => handleEdit(s)}
-                              title="Editar"
-                              aria-label="Editar proveedor"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              className={`${styles.actionBtn} ${styles.actionBtnDestructive}`}
-                              onClick={() => handleDelete(s)}
-                              title="Eliminar"
-                              aria-label="Eliminar proveedor"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-              {total > 0 && (
-                <div className={styles.pagination}>
-                  <span className={styles.paginationInfo}>
-                    Mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} de {total}
-                  </span>
-                  <div className={styles.paginationControls}>
-                    <button
-                      type="button"
-                      className={styles.pageBtn}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                    >
-                      ← Anterior
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.pageBtn}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={page >= totalPages}
-                    >
-                      Siguiente →
-                    </button>
-                  </div>
-                </div>
+                ))
               )}
-            </>
-          )}
-        </div>
+            </tbody>
+          </table>
+        </DataTableCard>
       </div>
 
       {isDialogOpen && (

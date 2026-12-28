@@ -23,6 +23,9 @@
   --input: #b4b9c0;
   --ring: #15803d;
   --radius: 0.5rem;
+  --font-display: var(--font-space-grotesk), var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-background: #d7d9dc;
   --color-foreground: #1b1c1f;
@@ -161,10 +164,27 @@ html.dark {
 }
 
 body {
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
   background-color: var(--background);
   color: var(--foreground);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+[data-slot="card-title"] {
+  font-family: var(--font-display);
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
 }
 
 a {

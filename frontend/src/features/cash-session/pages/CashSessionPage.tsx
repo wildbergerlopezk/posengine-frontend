@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Wallet, Lock, Unlock, History, Info, AlertCircle, ArrowUpRight, ArrowDownLeft, Plus, Menu, ArrowLeftRight, List } from 'lucide-react'
+import { Wallet, Lock, Unlock, History, Info, AlertCircle, ArrowUpRight, ArrowDownLeft, Plus, Menu, ArrowLeftRight, List } from '@/src/shared/components/icons'
+import { toast } from 'sonner'
 import { useCashSession } from '../hooks/useCashSession'
 import { OpenCashModal } from '../components/OpenCashModal'
 import { CloseCashModal } from '../components/CloseCashModal'
@@ -43,8 +44,8 @@ export function CashSessionPage() {
     try {
       await closeCash(session!.id, amount, notes)
       setIsClosing(false)
-    } catch (err: any) {
-      alert(err.message)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al cerrar la caja')
     } finally {
       setActionLoading(false)
     }
@@ -378,6 +379,10 @@ export function CashSessionPage() {
           loading={actionLoading}
           onConfirm={handleClose}
           onClose={() => setIsClosing(false)}
+          onOpenReconciliation={() => {
+            setIsClosing(false)
+            setIsReconciliationOpen(true)
+          }}
         />
 
         <AddMovementModal

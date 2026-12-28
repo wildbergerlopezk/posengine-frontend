@@ -3,7 +3,8 @@
 import type React from "react"
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useHydrated } from "@/src/shared/hooks/useHydrated"
-import { AlertCircle, X } from "lucide-react"
+import { AlertCircle, X } from "@/src/shared/components/icons"
+import { toast } from "sonner"
 import { Header } from "@/src/shared/components/Header"
 import { ProductSearchModal } from "@/src/shared/components/ProductSearchModal"
 import { CustomerSearchModal } from "@/src/shared/components/CustomerSearchModal"
@@ -392,6 +393,8 @@ export function SalesPage() {
       const activeEl = document.activeElement
       const isClientInput = activeEl?.id === "autocomplete-input-client"
       const isAmountInput = activeEl?.id === "amount-paid-input"
+      const isCashReceivedInput = activeEl?.id === "cash-received-input"
+      const isTextInput = isClientInput || isAmountInput || isCashReceivedInput
       const isButton = activeEl === confirmAcceptRef.current || activeEl === confirmCancelRef.current
       const isPopupOpen = !!document.querySelector('[id^="autocomplete-popup-"]')
 
@@ -408,6 +411,10 @@ export function SalesPage() {
             e.preventDefault()
             document.getElementById("autocomplete-input-client")?.focus()
           }
+        } else if (isCashReceivedInput) {
+          e.preventDefault()
+          confirmAcceptRef.current?.focus()
+          setConfirmSelectedBtn("accept")
         } else {
           e.preventDefault()
           setConfirmSelectedBtn(prev => prev === "accept" ? "cancel" : "accept")
@@ -421,22 +428,25 @@ export function SalesPage() {
             e.preventDefault()
             amountPaidInputRef.current?.focus()
           }
+        } else if (isButton) {
+          e.preventDefault()
+          document.getElementById("cash-received-input")?.focus()
         } else {
           e.preventDefault()
           setConfirmSelectedBtn(prev => prev === "accept" ? "cancel" : "accept")
         }
       }
 
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !isTextInput) {
         e.preventDefault()
         setConfirmSelectedBtn(prev => prev === "accept" ? "cancel" : "accept")
       }
 
       if (e.key === "Enter") {
         e.preventDefault()
-        if (confirmSelectedBtn === "accept") {
+        if (isCashReceivedInput || confirmSelectedBtn === "accept") {
           if (paymentMethod === "CREDIT" && !selectedCustomerId) {
-            alert("Debes seleccionar un cliente para ventas a crédito.")
+            toast.error("Debes seleccionar un cliente para ventas a crédito.")
             return
           }
           if (paymentMethod === "CREDIT" && selectedCustomer && (selectedCustomer.currentDebt + Math.max(0, total - amountPaid) > selectedCustomer.creditLimit)) {
@@ -511,7 +521,6 @@ export function SalesPage() {
           aria-live="polite"
         >
           <div className={styles.totalBannerLeft}>
-            <span className={styles.totalCurrencyBadge}>GS</span>
             <div className={styles.totalBannerMeta}>
               <span className={styles.totalBannerLabel}>Total a cobrar</span>
               <span className={styles.totalBannerSub}>

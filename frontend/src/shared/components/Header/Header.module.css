@@ -245,3 +245,25 @@
     display: none;
   }
 }
+
+@media (max-height: 760px) {
+  .header {
+    height: 52px;
+    padding: 0 1rem;
+  }
+  .title {
+    font-size: 1.25rem;
+  }
+  .subtitle {
+    font-size: 0.78rem;
+  }
+  .iconButton {
+    width: 2rem;
+    height: 2rem;
+  }
+  .avatar {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 0.8rem;
+  }
+}

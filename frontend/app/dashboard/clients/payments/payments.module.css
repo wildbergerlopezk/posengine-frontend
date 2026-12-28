@@ -21,7 +21,11 @@
   .containerGrid { padding: 1rem; gap: 1rem; }
 }
 
-@media (max-height: 700px) {
+@media (max-width: 1366px) {
+  .containerGrid { padding: 0.875rem 1rem; gap: 0.875rem; }
+}
+
+@media (max-height: 760px) {
   .containerGrid { padding-top: 0.75rem; padding-bottom: 0.75rem; }
 }
 
@@ -71,6 +75,7 @@
 }
 
 .cardTitle {
+  font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
   color: var(--color-foreground);
@@ -387,8 +392,10 @@
 }
 
 .kpiValue {
+  font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--color-foreground);
 }
 
@@ -1035,7 +1042,11 @@
   .card { padding: 1rem; gap: 1rem; min-width: 0; }
 }
 
-@media (max-height: 700px) {
+@media (max-width: 1366px) {
+  .containerGrid { padding: 0.875rem 1rem; gap: 0.875rem; }
+}
+
+@media (max-height: 760px) {
   .containerGrid { gap: 0.75rem; }
   .card { padding: 0.875rem; gap: 0.75rem; }
   .cardHeader { gap: 0.75rem; }

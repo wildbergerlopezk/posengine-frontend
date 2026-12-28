@@ -9,7 +9,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
     Search, Plus, Trash2, Package, AlertCircle,
     Loader2, Check, X, ChevronDown, ChevronUp,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import transactionTableStyles from "@/src/shared/components/TransactionItemsTable/TransactionItemsTable.module.css"
@@ -17,21 +17,10 @@ import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCashSession } from "@/src/features/cash-session/hooks/useCashSession"
 import { API_BASE_URL } from "@/src/shared/config/api"
-import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import { clearIdempotencyKey, getOrCreateIdempotencyTimestamp, prepareIdempotencyKey } from "@/src/shared/api/idempotency"
 import styles from "./PurchasePage.module.css"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
-import {
-    Combobox,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-    ComboboxList,
-    ComboboxPopup,
-    ComboboxTrigger,
-    ComboboxValue,
-} from "@/components/ui/combobox"
-import { SearchIcon } from "lucide-react"
+import { SupplierCombobox, type SupplierOption } from "@/src/shared/components/SupplierCombobox"
 import { usePriceHistory } from "@/src/shared/hooks/usePriceHistory"
 import { PriceHistoryModal } from "@/src/shared/components/PriceHistoryModal"
 import { PurchaseItemPriceModal, type PriceModalData } from "../components/PurchaseItemPriceModal"
@@ -127,7 +116,7 @@ export function PurchasePage() {
     const [priceModalIndex, setPriceModalIndex] = useState<number | null>(null)
 
     // ── Suppliers ──────────────────────────────────────────────────────────────
-    const [suppliers, setSuppliers] = useState<Supplier[]>([])
+    const [selectedSupplier, setSelectedSupplier] = useState<SupplierOption | null>(null)
 
     // ── Product search modal ───────────────────────────────────────────────────
     const [showProductModal, setShowProductModal] = useState(false)
@@ -207,7 +196,13 @@ export function PurchasePage() {
         if (saved) {
             try {
                 const draft = JSON.parse(saved)
-                if (draft.supplierId) setSupplierId(draft.supplierId)
+                if (draft.supplierId) {
+                    setSupplierId(draft.supplierId)
+                    setSelectedSupplier({
+                        id: draft.supplierId,
+                        name: typeof draft.supplierName === "string" ? draft.supplierName : "",
+                    })
+                }
                 if (draft.invoiceNumber) setInvoiceNumber(draft.invoiceNumber)
                 if (draft.purchaseDate) setPurchaseDate(draft.purchaseDate)
                 if (draft.paymentType) setPaymentType(draft.paymentType)
@@ -228,6 +223,7 @@ export function PurchasePage() {
         if (!isDraftLoaded) return
         const draft = {
             supplierId,
+            supplierName: selectedSupplier?.id === supplierId ? selectedSupplier.name : "",
             invoiceNumber,
             purchaseDate,
             paymentType,
@@ -238,7 +234,7 @@ export function PurchasePage() {
             debtInstallments
         }
         sessionStorage.setItem(PURCHASE_STORAGE_KEY, JSON.stringify(draft))
-    }, [isDraftLoaded, supplierId, invoiceNumber, purchaseDate, paymentType, notes, items, debtScheduleType, debtDueDate, debtInstallments])
+    }, [isDraftLoaded, supplierId, selectedSupplier, invoiceNumber, purchaseDate, paymentType, notes, items, debtScheduleType, debtDueDate, debtInstallments])
 
     // ── Computed totals ────────────────────────────────────────────────────────
     const total = items.reduce((acc, i) => acc + i.total, 0)
@@ -290,20 +286,6 @@ export function PurchasePage() {
             firstElement.focus()
         }
     }
-
-    // ── Fetch suppliers ────────────────────────────────────────────────────────
-    useEffect(() => {
-        if (!accessToken) return
-        const controller = new AbortController()
-        const fetchSuppliers = async () => {
-            try {
-                const items = await fetchAllPaginated<Supplier>(`${API_BASE}/suppliers`, accessToken, controller.signal)
-                if (!controller.signal.aborted) setSuppliers(items)
-            } catch { /* silent */ }
-        }
-        void fetchSuppliers()
-        return () => controller.abort()
-    }, [accessToken])
 
     // ── Fetch products for modal ───────────────────────────────────────────────
     const fetchProducts = useCallback(async (search: string, signal: AbortSignal) => {
@@ -571,6 +553,7 @@ export function PurchasePage() {
                 clearIdempotencyKey("PURCHASE_CREATE", user?.id ?? "", user?.tenantId)
                 setItems([])
                 setSupplierId("")
+                setSelectedSupplier(null)
                 setInvoiceNumber("")
                 setNotes("")
                 setPaymentType("CASH")
@@ -856,11 +839,11 @@ export function PurchasePage() {
                         <div className={styles.headerCardTitle}>Datos de la compra</div>
                         {purchaseDetailsCollapsed && (
                             <div className={styles.headerCollapsedSummary} title={[
-                                suppliers.find(supplier => supplier.id === supplierId)?.name ?? (supplierId ? "Proveedor seleccionado" : "Sin proveedor"),
+                                selectedSupplier?.name?.trim() || (supplierId ? "Proveedor seleccionado" : "Sin proveedor"),
                                 invoiceNumber || "Sin factura",
                                 paymentType === "CASH" ? "Contado" : "Crédito",
                             ].join(" · ")}>
-                                <span>{suppliers.find(supplier => supplier.id === supplierId)?.name ?? (supplierId ? "Proveedor seleccionado" : "Sin proveedor")}</span>
+                                <span>{selectedSupplier?.name?.trim() || (supplierId ? "Proveedor seleccionado" : "Sin proveedor")}</span>
                                 <span aria-hidden="true"> · </span>
                                 <span>{invoiceNumber || "Sin factura"}</span>
                                 <span aria-hidden="true"> · </span>
@@ -902,34 +885,16 @@ export function PurchasePage() {
                                     }
                                 }}
                             >
-                                <Combobox
-                                    items={suppliers.map(s => ({
-                                        label: s.name + (s.RUC ? ` · ${s.RUC}` : ""),
-                                        value: s.id,
-                                    }))}
-                                    value={supplierId ? { value: supplierId, label: suppliers.find(s => s.id === supplierId)?.name ?? "" } : null}
-                                    onValueChange={(item) => setSupplierId(item?.value ?? "")}
-                                >
-                                    <ComboboxTrigger>
-                                        <ComboboxValue placeholder="Seleccionar proveedor…" />
-                                    </ComboboxTrigger>
-                                    <ComboboxPopup aria-label="Seleccionar proveedor">
-                                        <div className="border-b p-2">
-                                            <ComboboxInput
-                                                placeholder="Buscar proveedor…"
-                                                startAddon={<SearchIcon />}
-                                            />
-                                        </div>
-                                        <ComboboxEmpty>Sin resultados.</ComboboxEmpty>
-                                        <ComboboxList>
-                                            {(item) => (
-                                                <ComboboxItem key={item.value} value={item}>
-                                                    {item.label}
-                                                </ComboboxItem>
-                                            )}
-                                        </ComboboxList>
-                                    </ComboboxPopup>
-                                </Combobox>
+                                <SupplierCombobox
+                                    value={selectedSupplier}
+                                    onChange={(supplier) => {
+                                        setSelectedSupplier(supplier)
+                                        setSupplierId(supplier?.id ?? "")
+                                    }}
+                                    placeholder="Seleccionar proveedor…"
+                                    ariaLabel="Seleccionar proveedor"
+                                    showRucInLabel
+                                />
                             </div>
                         </div>
 

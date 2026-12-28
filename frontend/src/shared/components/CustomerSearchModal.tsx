@@ -1,8 +1,9 @@
 "use client"
 
-import { Fragment, useRef, useEffect, useState } from "react"
-import { Search, X, User, ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
+import { useRef, useEffect, useState } from "react"
+import { Search, X, User, Loader2 } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
+import { Pagination } from "./Pagination"
 import styles from "./CustomerSearchModal.module.css"
 
 export interface CustomerSearchItem {
@@ -46,9 +47,6 @@ export function CustomerSearchModal({
 
   const totalPages = Math.ceil(totalItems / LIMIT)
   const pageCustomers = customers
-  const pageNumbers = Array.from(new Set([1, page - 1, page, page + 1, totalPages]))
-    .filter((value) => value >= 1 && value <= totalPages)
-    .sort((a, b) => a - b)
 
   // "Consumidor Final" es una fila más al final de la lista, navegable con flechas
   const totalRows = pageCustomers.length + 1
@@ -191,49 +189,20 @@ export function CustomerSearchModal({
           </button>
         </div>
 
-        {totalPages > 1 && (
-          <div className={styles.pagination}>
-            <span className={styles.paginationInfo}>
-              {(page - 1) * LIMIT + 1}–{Math.min(page * LIMIT, totalItems)} de {totalItems}
-            </span>
-            <div className={styles.paginationControls}>
-              <button
-                className={styles.pageBtn}
-                disabled={page === 1}
-                onClick={() => {
-                  onPageChange(page - 1)
-                  setSelectedIndex(0)
-                }}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              {pageNumbers.map((p, index) => (
-                <Fragment key={p}>
-                  {index > 0 && p - pageNumbers[index - 1] > 1 && <span className={styles.pageBtn}>…</span>}
-                  <button
-                    className={`${styles.pageBtn} ${page === p ? styles.pageBtnActive : ""}`}
-                    onClick={() => {
-                      onPageChange(p)
-                      setSelectedIndex(0)
-                    }}
-                  >
-                    {p}
-                  </button>
-                </Fragment>
-              ))}
-              <button
-                className={styles.pageBtn}
-                disabled={page === totalPages}
-                onClick={() => {
-                  onPageChange(page + 1)
-                  setSelectedIndex(0)
-                }}
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          pageSize={LIMIT}
+          itemLabel="clientes"
+          compact
+          loading={loading}
+          disabled={loading}
+          onPageChange={(nextPage) => {
+            onPageChange(nextPage)
+            setSelectedIndex(0)
+          }}
+        />
 
         <div className={styles.footer}>
           <div className={styles.hints}>

@@ -1,7 +1,7 @@
 import type { LabelCopy, LabelFormat } from "../types/label.types"
 import { Code128Barcode } from "./Code128Barcode"
 import styles from "../labels.module.css"
-import { Package } from "lucide-react"
+import { Package } from "@/src/shared/components/icons"
 import { useState } from "react"
 
 interface ProductLabelProps {

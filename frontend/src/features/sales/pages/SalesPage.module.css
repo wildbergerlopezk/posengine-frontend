@@ -33,12 +33,13 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 1.5rem;
   min-width: 0;
-  padding: 0.875rem 1.25rem;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-card));
-  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+  min-height: 8.5rem;
+  padding: 1.75rem 2rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-card));
+  border: 1px solid var(--color-border);
 }
 
 .totalBannerLeft {
@@ -66,21 +67,21 @@
 .totalBannerMeta {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.35rem;
   min-width: 0;
 }
 
 .totalBannerLabel {
-  font-size: 0.95rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--color-foreground);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   line-height: 1.2;
 }
 
 .totalBannerSub {
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   color: var(--color-muted-foreground);
   line-height: 1.2;
   white-space: nowrap;
@@ -91,23 +92,24 @@
 .totalBannerAmount {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.75rem;
   flex-shrink: 0;
+  font-family: var(--font-display);
 }
 
 .totalBannerPrefix {
-  font-size: clamp(1.125rem, 2vw, 1.5rem);
+  font-size: clamp(1.75rem, 2.8vw, 2.5rem);
   font-weight: 700;
   color: var(--color-primary);
   line-height: 1;
 }
 
 .totalBannerValue {
-  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-size: clamp(3.25rem, 6.2vw, 5.25rem);
   font-weight: 800;
-  line-height: 1;
+  line-height: 0.95;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--color-foreground);
 }
 
@@ -261,7 +263,7 @@
   padding: 0.05rem 0.35rem;
   font-size: 0.7rem;
   font-weight: 700;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-left: 0.4rem;
 }
 
@@ -380,7 +382,7 @@
 }
 
 .productRowCode {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.78rem;
   background: var(--color-muted);
   padding: 0.2rem 0.5rem;
@@ -437,7 +439,7 @@
   padding: 0.15rem 0.45rem;
   font-size: 0.7rem;
   font-weight: 600;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-right: 0.3rem;
 }
 
@@ -500,6 +502,135 @@
   font-size: 1rem;
 }
 
+.cashChangeBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  text-align: left;
+}
+
+.cashChangeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cashChangeLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.cashChangeOptional {
+  font-weight: 400;
+  color: var(--color-muted-foreground);
+}
+
+.cashChangeQuickActions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.cashChangeQuickBtn {
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.cashChangeQuickBtn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.cashChangeInputRow {
+  display: flex;
+  align-items: center;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cashChangeInputRow:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.cashChangePrefix {
+  padding: 0 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+  border-right: 1px solid var(--color-border);
+  user-select: none;
+}
+
+.cashChangeInput {
+  flex: 1;
+  min-width: 0;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.cashChangeResult {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+}
+
+.cashChangePositive {
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  color: #16a34a;
+}
+
+.cashChangeShort {
+  background: color-mix(in srgb, #d97706 12%, transparent);
+  border-color: color-mix(in srgb, #d97706 38%, transparent);
+  color: #d97706;
+}
+
+.cashChangeResultLabel {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cashChangeResultValue {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .confirmButtons {
   display: flex;
   gap: 0.75rem;
@@ -555,8 +686,11 @@
 
 @media (max-height: 760px) {
   .container { gap: 0.625rem; padding-top: 0.75rem; padding-bottom: 0.75rem; }
-  .totalBanner { padding: 0.625rem 1rem; }
-  .totalBannerValue { font-size: clamp(1.75rem, 3.4vw, 2.5rem); }
+  .totalBanner { padding: 1.35rem 1.75rem; min-height: 7.5rem; }
+  .totalBannerLabel { font-size: 1.15rem; }
+  .totalBannerSub { font-size: 0.9rem; }
+  .totalBannerPrefix { font-size: clamp(1.6rem, 2.5vw, 2.2rem); }
+  .totalBannerValue { font-size: clamp(3.25rem, 5.6vw, 4.75rem); }
   .blockNotice > div { padding: 1.25rem; }
   .productModal { max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem); }
   .modalHeader,
@@ -565,10 +699,19 @@
   .productListEmpty { padding: 1.5rem 1rem; }
 }
 
+@media (max-height: 680px) {
+  .container { gap: 0.5rem; padding: 0.5rem 1rem 0.6rem; }
+  .totalBanner { padding: 1.1rem 1.5rem; min-height: 6.75rem; }
+  .totalCurrencyBadge { font-size: 1rem; padding: 0.28rem 0.6rem; }
+  .totalBannerLabel { font-size: 1.05rem; }
+  .totalBannerPrefix { font-size: clamp(1.5rem, 2.3vw, 2rem); }
+  .totalBannerValue { font-size: clamp(3rem, 5.2vw, 4.5rem); }
+}
+
 @media (max-width: 640px) {
   .container { padding: 0.75rem; }
-  .totalBanner { padding: 0.625rem 0.875rem; gap: 0.625rem; flex-wrap: wrap; }
-  .totalBannerValue { font-size: 1.85rem; }
+  .totalBanner { padding: 1rem 1.125rem; min-height: auto; gap: 0.625rem; flex-wrap: wrap; }
+  .totalBannerValue { font-size: 2.5rem; }
   .salesItemsToolbar { align-items: flex-start; flex-direction: column; }
   .footerActions { width: 100%; flex-wrap: wrap; }
   .modalOverlay { padding: 0.5rem; }

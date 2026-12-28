@@ -151,3 +151,17 @@
   transform: translate(2px, -2px);
   color: var(--color-foreground);
 }
+
+@media (max-height: 760px) {
+  .container {
+    padding: 1.5rem 1.25rem;
+    gap: 1.25rem;
+  }
+  .introCard {
+    padding: 1.5rem 1.25rem;
+    gap: 0.65rem;
+  }
+  .contactCard {
+    padding: 1rem;
+  }
+}

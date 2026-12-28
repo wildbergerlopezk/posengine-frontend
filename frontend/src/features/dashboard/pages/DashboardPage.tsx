@@ -2,20 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import {
-  AlertTriangle,
-  ArrowRight,
-  Banknote,
-  CheckCircle2,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
-  Package,
-  ShoppingBag,
-  ShoppingCart,
-  Users,
-  Wallet,
-} from "lucide-react"
+import { ChevronDown } from "@/src/shared/components/icons"
 import { Header } from "@/src/shared/components/Header"
 import { ApiError } from "@/src/shared/api/apiClient"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
@@ -51,12 +38,31 @@ function formatBusinessDateTime(date: string, timeZone: string) {
   }).format(new Date(date))
 }
 
+function formatDayLabel(dateKey: string, isToday: boolean) {
+  if (isToday) return "Hoy"
+  const [year, month, day] = dateKey.split("-").map(Number)
+  const utcDate = new Date(Date.UTC(year, month - 1, day, 12))
+  const label = new Intl.DateTimeFormat("es-PY", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "2-digit",
+  }).format(utcDate)
+  return label.charAt(0).toUpperCase() + label.slice(1).replace(/\./g, "")
+}
+
+function formatUnitsSold(value: number, unitType: string) {
+  const formatted = value % 1 === 0 ? value.toLocaleString("es-PY") : value.toFixed(2)
+  return `${formatted} ${units[unitType as keyof typeof units] ?? unitType}`
+}
+
 export function DashboardPage() {
   const accessToken = useAuthStore((state) => state.accessToken)
   const [dashboardData, setDashboardData] = useState<DashboardDataResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [recentSalesOpen, setRecentSalesOpen] = useState(false)
+  const [topProductsOpen, setTopProductsOpen] = useState(false)
 
   useEffect(() => {
     if (!accessToken) return
@@ -110,7 +116,6 @@ export function DashboardPage() {
       <div className={styles.page}>
         <Header title="Dashboard" />
         <main className={styles.errorState}>
-          <AlertTriangle size={32} aria-hidden="true" />
           <p>{error}</p>
           <button type="button" onClick={retry} className={styles.retryButton}>Reintentar</button>
         </main>
@@ -121,6 +126,27 @@ export function DashboardPage() {
   if (!dashboardData) return null
 
   const { billing, collections, cash, receivables, stock, recentSales } = dashboardData
+  const purchases = dashboardData.purchases ?? { monthTotal: 0, monthCount: 0 }
+  const payables = dashboardData.payables ?? { balance: 0, debtsCount: 0 }
+  const dailySales = dashboardData.dailySales ?? []
+  const topProducts = dashboardData.topProducts ?? []
+  const todayAverageTicket = billing.todayAverageTicket ?? (
+    billing.todaySalesCount > 0 ? Math.round(billing.netToday / billing.todaySalesCount) : 0
+  )
+  const yesterday = billing.yesterday ?? 0
+  const yesterdaySalesCount = billing.yesterdaySalesCount ?? 0
+  const monthSalesCount = billing.monthSalesCount ?? 0
+  const monthEstimatedProfit = billing.monthEstimatedProfit ?? 0
+  const monthMarginPercent = billing.monthMarginPercent ?? 0
+  const pendingRequestsCount = stock.pendingRequestsCount ?? 0
+  const maxDailyTotal = Math.max(...dailySales.map((day) => day.total), 1)
+  const hasAlerts =
+    stock.lowStockCount > 0
+    || stock.outOfStockCount > 0
+    || (stock.stagnantCount ?? 0) > 0
+    || pendingRequestsCount > 0
+    || cash.reconciliationPending
+    || cash.status === "CLOSED"
 
   return (
     <div className={styles.page}>
@@ -132,161 +158,292 @@ export function DashboardPage() {
             Falta aplicar en esta base la migración de devoluciones de ventas. El Dashboard muestra la facturación sin descontar devoluciones; aplicá las migraciones pendientes antes de habilitar esa operación.
           </p>
         )}
+
         <nav className={styles.quickActions} aria-label="Acciones rápidas">
-          <Link href="/dashboard/sales/pos" className={styles.actionLink}>
-            <ShoppingCart size={16} aria-hidden="true" /> Nueva venta
-          </Link>
-          <Link href="/dashboard/purchases/new" className={styles.actionLink}>
-            <ShoppingBag size={16} aria-hidden="true" /> Nueva compra
-          </Link>
-          <Link href="/dashboard/clients/payments" className={styles.actionLink}>
-            <CircleDollarSign size={16} aria-hidden="true" /> Cobrar deuda
-          </Link>
-          <Link href="/dashboard/cash" className={styles.actionLinkSecondary}>
-            <Wallet size={16} aria-hidden="true" /> Control de caja
-          </Link>
+          <Link href="/dashboard/sales/pos" className={styles.actionLink}>Nueva venta</Link>
+          <Link href="/dashboard/purchases/new" className={styles.actionLinkSecondary}>Nueva compra</Link>
+          <Link href="/dashboard/clients/payments" className={styles.actionLinkSecondary}>Cobrar deuda</Link>
+          <Link href="/dashboard/cash" className={styles.actionLinkSecondary}>Control de caja</Link>
+          <Link href="/dashboard/reports" className={styles.actionLinkSecondary}>Ver reportes</Link>
         </nav>
 
-        <section className={styles.statsGrid} aria-label="Indicadores del comercio">
+        <section className={styles.statsGrid} aria-label="Indicadores principales">
           <article className={styles.statCard}>
-            <div className={styles.statHeader}>
-              <span className={styles.statLabel}>Facturación bruta de hoy</span>
-              <span className={`${styles.statIcon} ${styles.iconBlue}`}><ShoppingCart size={17} /></span>
-            </div>
-            <strong className={styles.statValue}>{formatMoney(billing.today)}</strong>
-            <span className={styles.statMeta}>{billing.todaySalesCount} ventas completadas</span>
-            {billing.todayReturns > 0 && <span className={styles.statMeta}>Devoluciones {formatMoney(billing.todayReturns)} · neta {formatMoney(billing.netToday)}</span>}
-            {billing.creditBalanceToday > 0 && (
-              <span className={styles.statMeta}>Saldo crédito de hoy: {formatMoney(billing.creditBalanceToday)}</span>
-            )}
+            <span className={styles.statLabel}>Ventas de hoy</span>
+            <strong className={styles.statValue}>{formatMoney(billing.netToday)}</strong>
+            <span className={styles.statMeta}>
+              {billing.todaySalesCount.toLocaleString("es-PY")} venta{billing.todaySalesCount === 1 ? "" : "s"}
+              {billing.todaySalesCount > 0 ? ` · Promedio ${formatMoney(todayAverageTicket)}` : ""}
+            </span>
+            <span className={styles.statMetaMuted}>
+              Ayer: {formatMoney(yesterday)} ({yesterdaySalesCount.toLocaleString("es-PY")} ventas)
+              {billing.todayReturns > 0 ? ` · Dev. ${formatMoney(billing.todayReturns)}` : ""}
+              {billing.creditBalanceToday > 0 ? ` · Créd. ${formatMoney(billing.creditBalanceToday)}` : ""}
+            </span>
           </article>
 
           <article className={styles.statCard}>
-            <div className={styles.statHeader}>
-              <span className={styles.statLabel}>Cobros de hoy</span>
-              <span className={`${styles.statIcon} ${styles.iconGreen}`}><Banknote size={17} /></span>
-            </div>
+            <span className={styles.statLabel}>Cobros de hoy</span>
             <strong className={styles.statValue}>{formatMoney(collections.today)}</strong>
             <span className={styles.statMeta}>
-              Efectivo {formatMoney(collections.cash)} · Electrónico {formatMoney(collections.electronic)}
+              Efectivo {formatMoney(collections.cash)}
+            </span>
+            <span className={styles.statMetaMuted}>
+              Electrónico {formatMoney(collections.electronic)}
               {collections.unclassified > 0 ? ` · Pendiente ${formatMoney(collections.unclassified)}` : ""}
             </span>
           </article>
 
-          <article className={styles.statCard}>
-            <div className={styles.statHeader}>
-              <span className={styles.statLabel}>Efectivo esperado</span>
-              <span className={`${styles.statIcon} ${cash.reconciliationPending ? styles.iconYellow : styles.iconBlue}`}>
-                <Wallet size={17} />
-              </span>
-            </div>
+          <Link href="/dashboard/cash" className={`${styles.statCard} ${styles.statCardLink}`}>
+            <span className={styles.statLabel}>Caja actual</span>
             <strong className={`${styles.statValue} ${cash.reconciliationPending ? styles.pendingValue : ""}`}>
               {cash.status === "CLOSED"
-                ? "Caja cerrada"
+                ? "Cerrada"
                 : cash.expectedAmount === null
-                  ? "Pendiente de conciliación"
+                  ? "Falta conciliar"
                   : formatMoney(cash.expectedAmount)}
             </strong>
-            <span className={styles.statMeta}>
-              {cash.status === "CLOSED" ? "Sin sesión abierta" : cash.reconciliationPending ? "Revisá los medios de pago" : "Sesión actual · conciliada"}
+            <span className={styles.statusRow}>
+              <span
+                className={`${styles.statusDot} ${
+                  cash.status === "CLOSED"
+                    ? styles.dotClosed
+                    : cash.reconciliationPending
+                      ? styles.dotPending
+                      : styles.dotOpen
+                }`}
+                aria-hidden="true"
+              />
+              {cash.status === "CLOSED"
+                ? "Sin sesión abierta"
+                : cash.reconciliationPending
+                  ? "Revisá los medios de pago"
+                  : "Abierta y conciliada"}
             </span>
-          </article>
+          </Link>
 
           <article className={styles.statCard}>
-            <div className={styles.statHeader}>
-              <span className={styles.statLabel}>Cuentas por cobrar</span>
-              <span className={`${styles.statIcon} ${styles.iconViolet}`}><Users size={17} /></span>
-            </div>
-            <strong className={styles.statValue}>{formatMoney(receivables.balance)}</strong>
-            <span className={styles.statMeta}>{receivables.customersCount} clientes con saldo pendiente</span>
+            <span className={styles.statLabel}>Ventas del mes</span>
+            <strong className={styles.statValue}>{formatMoney(billing.netMonth)}</strong>
+            <span className={styles.statMeta}>
+              {monthSalesCount.toLocaleString("es-PY")} venta{monthSalesCount === 1 ? "" : "s"} este mes
+            </span>
+            <span className={monthEstimatedProfit > 0 ? styles.profitMeta : styles.statMetaMuted}>
+              Ganancia estimada: {formatMoney(monthEstimatedProfit)} ({monthMarginPercent.toFixed(1)}%)
+            </span>
           </article>
         </section>
 
-        <div className={styles.monthSummary}>
-          <TrendingUpIcon />
-          <span>{dashboardData.returnTrackingAvailable ? "Facturación neta del mes" : "Facturación del mes"}</span>
-          <strong>{formatMoney(billing.netMonth)}</strong>
-          {billing.monthReturns > 0 && <small>Bruta {formatMoney(billing.month)} · devoluciones {formatMoney(billing.monthReturns)}</small>}
-        </div>
+        <section className={styles.secondaryGrid} aria-label="Cuentas y compras">
+          <Link href="/dashboard/clients/payments" className={styles.secondaryCard}>
+            <span className={styles.statLabel}>Por cobrar a clientes</span>
+            <strong className={styles.secondaryValue}>{formatMoney(receivables.balance)}</strong>
+            <span className={styles.statMeta}>
+              {receivables.customersCount.toLocaleString("es-PY")} clientes con deuda
+            </span>
+          </Link>
+
+          <Link href="/dashboard/purchases/history" className={styles.secondaryCard}>
+            <span className={styles.statLabel}>Por pagar a proveedores</span>
+            <strong className={styles.secondaryValue}>{formatMoney(payables.balance)}</strong>
+            <span className={styles.statMeta}>
+              {payables.debtsCount > 0
+                ? `${payables.debtsCount.toLocaleString("es-PY")} compras pendientes`
+                : "Al día, sin deudas"}
+            </span>
+          </Link>
+
+          <Link href="/dashboard/purchases/history" className={styles.secondaryCard}>
+            <span className={styles.statLabel}>Compras del mes</span>
+            <strong className={styles.secondaryValue}>{formatMoney(purchases.monthTotal)}</strong>
+            <span className={styles.statMeta}>
+              {purchases.monthCount.toLocaleString("es-PY")} compra{purchases.monthCount === 1 ? "" : "s"} recibida{purchases.monthCount === 1 ? "" : "s"}
+            </span>
+          </Link>
+        </section>
 
         <section className={styles.contentGrid}>
-          <article className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <h2><AlertTriangle size={17} aria-hidden="true" /> Requieren atención</h2>
-            </div>
-            <div className={styles.panelBody}>
-              {stock.lowStockCount === 0 && stock.outOfStockCount === 0 && !cash.reconciliationPending && cash.status === "OPEN" ? (
-                <div className={styles.allClear}><CheckCircle2 size={17} /> Sin alertas operativas.</div>
-              ) : (
-                <div className={styles.alertSummary}>
-                  {stock.lowStockCount > 0 && (
-                    <Link href="/dashboard/stock?stockStatus=LOW&isActive=true" className={styles.alertLink}>
-                      <span><Package size={16} /> Productos con stock bajo</span>
-                      <strong>{stock.lowStockCount}</strong>
-                    </Link>
-                  )}
-                  {stock.outOfStockCount > 0 && (
-                    <Link href="/dashboard/stock?stockStatus=LOW&isActive=true" className={`${styles.alertLink} ${styles.alertLinkDanger}`}>
-                      <span><AlertTriangle size={16} /> Sin existencias</span>
-                      <strong>{stock.outOfStockCount}</strong>
-                    </Link>
-                  )}
-                  {cash.status === "CLOSED" && (
-                    <Link href="/dashboard/cash" className={styles.alertLink}>
-                      <span><Wallet size={16} /> Caja cerrada</span><ArrowRight size={15} />
-                    </Link>
-                  )}
-                  {cash.reconciliationPending && (
-                    <Link href="/dashboard/cash" className={`${styles.alertLink} ${styles.alertLinkDanger}`}>
-                      <span><CreditCard size={16} /> Conciliación de caja pendiente</span><ArrowRight size={15} />
-                    </Link>
-                  )}
-                  {stock.items.length > 0 && (
-                    <ul className={styles.stockPreview}>
-                      {stock.items.slice(0, 4).map((product) => (
-                        <li key={product.id}>
-                          <span className={styles.stockName} title={product.name}>{product.name}</span>
-                          <span>{product.stock} {units[product.unitType] ?? product.unitType}</span>
+          <div className={styles.columnStack}>
+            {dailySales.length > 0 && (
+              <article className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Últimos 7 días</h2>
+                </div>
+                <div className={styles.panelBody}>
+                  <ul className={styles.dailyList}>
+                    {dailySales.map((day, index) => {
+                      const isToday = index === dailySales.length - 1
+                      const widthPercent = day.total > 0 ? Math.max((day.total / maxDailyTotal) * 100, 3) : 0
+                      return (
+                        <li
+                          key={day.date}
+                          className={`${styles.dailyRow} ${isToday ? styles.dailyToday : ""}`}
+                        >
+                          <span className={styles.dailyLabel}>{formatDayLabel(day.date, isToday)}</span>
+                          <div className={styles.dailyTrack} aria-hidden="true">
+                            <div className={styles.dailyBar} style={{ width: `${widthPercent}%` }} />
+                          </div>
+                          <span className={styles.dailyCount}>{day.salesCount} v.</span>
+                          <strong className={styles.dailyAmount}>{formatMoney(day.total)}</strong>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              </article>
+            )}
+
+            <article className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h2>Requieren atención</h2>
+              </div>
+              <div className={styles.panelBody}>
+                {!hasAlerts ? (
+                  <p className={styles.allClear}>Todo al día. No hay alertas pendientes.</p>
+                ) : (
+                  <div className={styles.alertSummary}>
+                    {stock.lowStockCount > 0 && (
+                      <Link href="/dashboard/stock?stockStatus=LOW&isActive=true" className={styles.alertLink}>
+                        <span>Productos con stock bajo</span>
+                        <strong>{stock.lowStockCount.toLocaleString("es-PY")}</strong>
+                      </Link>
+                    )}
+                    {stock.outOfStockCount > 0 && (
+                      <Link href="/dashboard/stock?stockStatus=LOW&isActive=true" className={`${styles.alertLink} ${styles.alertLinkDanger}`}>
+                        <span>Productos sin existencias</span>
+                        <strong>{stock.outOfStockCount.toLocaleString("es-PY")}</strong>
+                      </Link>
+                    )}
+                    {(stock.stagnantCount ?? 0) > 0 && (
+                      <Link href="/dashboard/reports?tab=stagnant" className={styles.alertLink}>
+                        <span>
+                          Stock estancado (+{stock.stagnantDaysThreshold ?? 30} días sin ventas)
+                          {typeof stock.stagnantCapital === "number" && stock.stagnantCapital > 0
+                            ? ` · ${formatMoney(stock.stagnantCapital)}`
+                            : ""}
+                        </span>
+                        <strong>{(stock.stagnantCount ?? 0).toLocaleString("es-PY")}</strong>
+                      </Link>
+                    )}
+                    {pendingRequestsCount > 0 && (
+                      <Link href="/dashboard/products" className={styles.alertLink}>
+                        <span>Productos pedidos por clientes</span>
+                        <strong>{pendingRequestsCount.toLocaleString("es-PY")}</strong>
+                      </Link>
+                    )}
+                    {cash.status === "CLOSED" && (
+                      <Link href="/dashboard/cash" className={styles.alertLink}>
+                        <span>Caja cerrada — abrí sesión para cobrar</span>
+                        <span className={styles.alertAction}>Abrir</span>
+                      </Link>
+                    )}
+                    {cash.reconciliationPending && (
+                      <Link href="/dashboard/cash" className={`${styles.alertLink} ${styles.alertLinkDanger}`}>
+                        <span>Conciliación de caja pendiente</span>
+                        <span className={styles.alertAction}>Revisar</span>
+                      </Link>
+                    )}
+                    {stock.items.length > 0 && (
+                      <ul className={styles.stockPreview}>
+                        {stock.items.slice(0, 4).map((product) => (
+                          <li key={product.id}>
+                            <span className={styles.stockName} title={product.name}>{product.name}</span>
+                            <span className={styles.stockQty}>{product.stock} {units[product.unitType] ?? product.unitType}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            </article>
+          </div>
+
+          <div className={styles.columnStack}>
+            <article className={styles.panel}>
+              <div className={`${styles.panelHeader} ${!recentSalesOpen ? styles.panelHeaderCollapsed : ""}`}>
+                <h2 className={styles.panelHeadingWrap}>
+                  <button
+                    type="button"
+                    className={styles.panelToggle}
+                    aria-expanded={recentSalesOpen}
+                    aria-controls="dashboard-recent-sales"
+                    onClick={() => setRecentSalesOpen((open) => !open)}
+                  >
+                    <ChevronDown
+                      size={16}
+                      className={`${styles.chevron} ${recentSalesOpen ? styles.chevronOpen : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>Últimas ventas</span>
+                  </button>
+                </h2>
+                <Link className={styles.panelLink} href="/dashboard/sales/history">Ver historial</Link>
+              </div>
+              {recentSalesOpen && (
+                <div id="dashboard-recent-sales" className={styles.panelBody}>
+                  {recentSales.length > 0 ? (
+                    <ul className={styles.salesList}>
+                      {recentSales.map((sale) => (
+                        <li className={styles.saleRow} key={sale.id}>
+                          <div className={styles.saleDetails}>
+                            <strong title={sale.customerName}>{sale.customerName}</strong>
+                            <span>
+                              {formatBusinessDateTime(sale.saleDate, dashboardData.timezone)} · {sale.paymentType === "CREDIT" ? "Crédito" : "Contado"}
+                              {sale.itemCount > 0 ? ` · ${sale.itemCount} ítem${sale.itemCount === 1 ? "" : "s"}` : ""}
+                            </span>
+                          </div>
+                          <strong className={styles.saleTotal}>{formatMoney(sale.total)}</strong>
                         </li>
                       ))}
                     </ul>
-                  )}
+                  ) : <p className={styles.emptyState}>Todavía no hay ventas completadas.</p>}
                 </div>
               )}
-            </div>
-          </article>
+            </article>
 
-          <article className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <h2><Clock3 size={17} aria-hidden="true" /> Últimas ventas</h2>
-              <Link className={styles.panelLink} href="/dashboard/sales/history">Ver historial <ArrowRight size={14} /></Link>
-            </div>
-            <div className={styles.panelBody}>
-              {recentSales.length > 0 ? (
-                <ul className={styles.salesList}>
-                  {recentSales.map((sale) => (
-                    <li className={styles.saleRow} key={sale.id}>
-                      <div className={styles.saleDetails}>
-                        <strong title={sale.customerName}>{sale.customerName}</strong>
-                        <span>
-                          {formatBusinessDateTime(sale.saleDate, dashboardData.timezone)} · {sale.paymentType === "CREDIT" ? "Crédito" : "Contado"}
-                          {sale.itemCount > 0 ? ` · ${sale.itemCount} ítem${sale.itemCount === 1 ? "" : "s"}` : ""}
-                        </span>
-                      </div>
-                      <strong className={styles.saleTotal}>{formatMoney(sale.total)}</strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className={styles.emptyState}>Todavía no hay ventas completadas.</p>}
-            </div>
-          </article>
-
+            <article className={styles.panel}>
+              <div className={`${styles.panelHeader} ${!topProductsOpen ? styles.panelHeaderCollapsed : ""}`}>
+                <h2 className={styles.panelHeadingWrap}>
+                  <button
+                    type="button"
+                    className={styles.panelToggle}
+                    aria-expanded={topProductsOpen}
+                    aria-controls="dashboard-top-products"
+                    onClick={() => setTopProductsOpen((open) => !open)}
+                  >
+                    <ChevronDown
+                      size={16}
+                      className={`${styles.chevron} ${topProductsOpen ? styles.chevronOpen : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>Más vendidos este mes</span>
+                  </button>
+                </h2>
+                <Link className={styles.panelLink} href="/dashboard/reports">Ver reportes</Link>
+              </div>
+              {topProductsOpen && (
+                <div id="dashboard-top-products" className={styles.panelBody}>
+                  {topProducts.length > 0 ? (
+                    <ul className={styles.topProductsList}>
+                      {topProducts.map((product, index) => (
+                        <li className={styles.topProductRow} key={product.id}>
+                          <span className={styles.topProductRank}>{index + 1}</span>
+                          <div className={styles.topProductInfo}>
+                            <strong title={product.name}>{product.name}</strong>
+                            <span>{formatUnitsSold(product.unitsSold, product.unitType)} vendidos</span>
+                          </div>
+                          <strong className={styles.saleTotal}>{formatMoney(product.revenue)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className={styles.emptyState}>Sin productos vendidos este mes.</p>}
+                </div>
+              )}
+            </article>
+          </div>
         </section>
       </main>
     </div>
   )
-}
-
-function TrendingUpIcon() {
-  return <Banknote size={15} aria-hidden="true" />
 }

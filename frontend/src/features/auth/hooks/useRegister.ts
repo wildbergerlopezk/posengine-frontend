@@ -24,7 +24,7 @@ export function useRegister() {
     try {
       const data = await registerApi(credentials)
       setAuth(data)
-      router.push("/dashboard")
+      router.push("/dashboard/sales/pos")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al registrar")
     } finally {

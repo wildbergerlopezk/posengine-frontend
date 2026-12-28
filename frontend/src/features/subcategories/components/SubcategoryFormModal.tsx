@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useRef, useState } from "react"
-import { AlertCircle, Loader2, X } from "lucide-react"
+import { AlertCircle, Loader2, X } from "@/src/shared/components/icons"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { useDialogFocus } from "@/src/shared/hooks/useDialogFocus"
 import type { Category, Subcategory } from "@/src/shared/types"

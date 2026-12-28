@@ -61,7 +61,7 @@
   border-radius: 0.25rem;
   background: var(--color-muted);
   color: var(--color-foreground);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -78,7 +78,7 @@
   border-radius: 0.3rem;
   background: var(--color-muted);
   color: var(--color-muted-foreground);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.78rem;
 }
 

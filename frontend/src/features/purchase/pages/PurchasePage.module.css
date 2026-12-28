@@ -475,7 +475,7 @@
   padding: 0.05rem 0.35rem;
   font-size: 0.7rem;
   font-weight: 700;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-left: 0.4rem;
 }
 
@@ -604,7 +604,7 @@
 }
 
 .productRowCode {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--color-muted-foreground);
   background: var(--color-muted);
@@ -663,7 +663,7 @@
   padding: 0.15rem 0.45rem;
   font-size: 0.7rem;
   font-weight: 600;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-right: 0.3rem;
 }
 

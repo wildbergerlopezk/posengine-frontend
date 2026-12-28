@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import {
   AlertCircle, Banknote, Calendar, CheckCircle2, CreditCard, Hash,
   Loader2, Package, Receipt, User, X, XCircle,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCommercialCapabilities } from "@/src/shared/hooks/useCommercialCapabilities"
 import { ConfirmDialog } from "@/src/shared/components/ConfirmDialog"

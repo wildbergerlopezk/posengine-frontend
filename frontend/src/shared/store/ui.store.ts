@@ -5,6 +5,10 @@ interface UIStore {
   toggleShortcutsModal: () => void
   openShortcutsModal: () => void
   closeShortcutsModal: () => void
+  isPageHelpOpen: boolean
+  togglePageHelp: () => void
+  openPageHelp: () => void
+  closePageHelp: () => void
 }
 
 export const useUIStore = create<UIStore>((set) => ({
@@ -12,4 +16,8 @@ export const useUIStore = create<UIStore>((set) => ({
   toggleShortcutsModal: () => set((state) => ({ isShortcutsModalOpen: !state.isShortcutsModalOpen })),
   openShortcutsModal: () => set({ isShortcutsModalOpen: true }),
   closeShortcutsModal: () => set({ isShortcutsModalOpen: false }),
+  isPageHelpOpen: false,
+  togglePageHelp: () => set((state) => ({ isPageHelpOpen: !state.isPageHelpOpen })),
+  openPageHelp: () => set({ isPageHelpOpen: true }),
+  closePageHelp: () => set({ isPageHelpOpen: false }),
 }))

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, Loader2, RotateCcw } from "lucide-react"
+import { AlertCircle, Loader2, RotateCcw } from "@/src/shared/components/icons"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCashSession } from "@/src/features/cash-session/hooks/useCashSession"

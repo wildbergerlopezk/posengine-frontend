@@ -152,7 +152,7 @@
 .customerDoc {
   font-size: 0.75rem;
   color: var(--color-muted-foreground);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .rightCol {
@@ -247,7 +247,7 @@
   padding: 0.15rem 0.45rem;
   font-size: 0.7rem;
   font-weight: 600;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-right: 0.2rem;
 }
 

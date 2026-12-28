@@ -1,7 +1,6 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { X, ChevronLeft, ChevronRight, Loader2, Calendar, Unlock, Lock, AlertTriangle, Clock, ArrowLeft } from 'lucide-react'
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { useCashHistory } from '../hooks/useCashHistory'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { X, ChevronLeft, ChevronRight, Loader2, AlertTriangle } from '@/src/shared/components/icons'
+import { useCashHistory, type CashSessionReport } from '../hooks/useCashHistory'
 import type { CashSession } from '../hooks/useCashSession'
 import styles from './HistoryModal.module.css'
 
@@ -11,15 +10,14 @@ interface Props {
   onClose: () => void
 }
 
-const DAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+const DAYS_ES = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']
 const MONTHS_ES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ]
 
 function formatGs(val?: number | null) {
-  if (val == null) return 'Gs. 0'
-  return `Gs. ${Number(val).toLocaleString('es-PY')}`
+  return `Gs. ${Number(val ?? 0).toLocaleString('es-PY')}`
 }
 
 function formatTime(dateStr?: string | null) {
@@ -27,54 +25,59 @@ function formatTime(dateStr?: string | null) {
   return new Date(dateStr).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })
 }
 
-function formatDate(year: number, month: number, day: number) {
-  return new Date(year, month, day).toLocaleDateString('es-PY', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
-
-function SessionDetail({ label, value, tone }: { label: string; value: string; tone?: 'positive' | 'negative' }) {
+function BreakdownRow({
+  label,
+  value,
+  sign = '',
+  tone,
+}: {
+  label: string
+  value: number
+  sign?: string
+  tone?: 'positive' | 'negative'
+}) {
+  const isZero = value === 0
   return (
-    <div className={styles.detailRow}>
-      <span className={styles.detailLabel}>{label}</span>
-      <span className={`${styles.detailValue} ${tone ? styles[tone] : ''}`}>{value}</span>
+    <div className={`${styles.breakdownRow} ${isZero ? styles.zero : ''}`}>
+      <span>{label}</span>
+      <span className={!isZero && tone ? styles[tone] : ''}>
+        {isZero ? '' : sign}{formatGs(value)}
+      </span>
     </div>
   )
 }
 
 export function HistoryModal({ open, onClose }: Props) {
-  const overlayRef = useRef<HTMLDivElement>(null)
-  const detailHeadingRef = useRef<HTMLHeadingElement>(null)
-  const dayCellRefs = useRef(new Map<number, HTMLButtonElement>())
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const reportCacheRef = useRef(new Map<string, CashSessionReport>())
   const today = new Date()
-  const [currentYear, setCurrentYear] = useState(today.getFullYear())
-  const [currentMonth, setCurrentMonth] = useState(today.getMonth())
-  const [view, setView] = useState<'calendar' | 'sessions'>('calendar')
+  const [year, setYear] = useState(today.getFullYear())
+  const [month, setMonth] = useState(today.getMonth())
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
-  const [expandedSessionId, setExpandedSessionId] = useState('')
-  const { sessions, loading, error, fetchHistory } = useCashHistory()
+  const [sessionIndex, setSessionIndex] = useState(0)
+  const [activeReport, setActiveReport] = useState<CashSessionReport | null>(null)
+  const [reportLoading, setReportLoading] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
+  const { sessions, loading, error, fetchHistory, fetchSessionReport } = useCashHistory()
 
   useEffect(() => {
-    if (open) fetchHistory(currentYear, currentMonth + 1)
-  }, [open, currentYear, currentMonth, fetchHistory])
+    if (open) fetchHistory(year, month + 1)
+  }, [open, year, month, fetchHistory])
 
   useEffect(() => {
     if (!open) {
-      setView('calendar')
       setSelectedDay(null)
-      setExpandedSessionId('')
+      setSessionIndex(0)
+      setActiveReport(null)
+      setReportError(null)
+      setReportLoading(false)
+      reportCacheRef.current.clear()
       return
     }
-
+    dialogRef.current?.focus()
     const handler = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        setView('calendar')
-        setSelectedDay(null)
-        setExpandedSessionId('')
         onClose()
       }
     }
@@ -82,287 +85,283 @@ export function HistoryModal({ open, onClose }: Props) {
     return () => window.removeEventListener('keydown', handler, true)
   }, [open, onClose])
 
-  useLayoutEffect(() => {
-    if (view === 'sessions') detailHeadingRef.current?.focus()
-    else if (selectedDay !== null) dayCellRefs.current.get(selectedDay)?.focus()
-  }, [view, selectedDay])
-
   const sessionsByDay = useMemo(() => {
     const map = new Map<number, CashSession[]>()
-    sessions.forEach((session) => {
+    if (loading) return map
+    const sorted = [...sessions].sort(
+      (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
+    )
+    sorted.forEach((session) => {
       const day = new Date(session.openedAt).getDate()
-      const existing = map.get(day) ?? []
-      existing.push(session)
-      map.set(day, existing)
+      map.set(day, [...(map.get(day) ?? []), session])
     })
-
-    for (const daySessions of map.values()) {
-      daySessions.sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime())
-    }
     return map
-  }, [sessions])
+  }, [sessions, loading])
 
-  const firstDayOfMonth = new Date(currentYear, currentMonth, 1)
-  const startOffset = (firstDayOfMonth.getDay() + 6) % 7
-  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate()
-  const selectedSessions = selectedDay === null ? [] : sessionsByDay.get(selectedDay) ?? []
-  const selectedDateLabel = selectedDay === null ? '' : formatDate(currentYear, currentMonth, selectedDay)
+  // Sin elegir nada, muestra el último día con sesiones
+  const activeDay = selectedDay ?? (sessionsByDay.size ? Math.max(...sessionsByDay.keys()) : null)
+  const daySessions = activeDay === null ? [] : sessionsByDay.get(activeDay) ?? []
+  const session = daySessions[sessionIndex] ?? daySessions[0]
+  const activeSessionId = open ? session?.id ?? null : null
 
-  const prevMonth = () => {
-    if (currentMonth === 0) {
-      setCurrentMonth(11)
-      setCurrentYear((year) => year - 1)
-    } else {
-      setCurrentMonth((month) => month - 1)
+  useEffect(() => {
+    if (!activeSessionId) {
+      setActiveReport(null)
+      setReportError(null)
+      setReportLoading(false)
+      return
     }
-  }
 
-  const nextMonth = () => {
-    const isCurrentMonth = currentYear === today.getFullYear() && currentMonth === today.getMonth()
-    if (isCurrentMonth) return
-    if (currentMonth === 11) {
-      setCurrentMonth(0)
-      setCurrentYear((year) => year + 1)
-    } else {
-      setCurrentMonth((month) => month + 1)
+    const cached = reportCacheRef.current.get(activeSessionId)
+    if (cached) {
+      setActiveReport(cached)
+      setReportError(null)
+      setReportLoading(false)
+      return
     }
-  }
 
-  const isNextDisabled = currentYear === today.getFullYear() && currentMonth === today.getMonth()
+    const controller = new AbortController()
+    setActiveReport(null)
+    setReportError(null)
+    setReportLoading(true)
 
-  const closeModal = () => {
-    setView('calendar')
-    setSelectedDay(null)
-    setExpandedSessionId('')
-    onClose()
-  }
+    fetchSessionReport(activeSessionId, controller.signal)
+      .then((report) => {
+        if (controller.signal.aborted) return
+        reportCacheRef.current.set(activeSessionId, report)
+        setActiveReport(report)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setReportError(err instanceof Error ? err.message : 'Error al cargar el desglose')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setReportLoading(false)
+      })
 
-  const selectDay = (day: number) => {
-    setSelectedDay(day)
-    setExpandedSessionId('')
-    setView('sessions')
-  }
-
-  const returnToCalendar = () => {
-    setExpandedSessionId('')
-    setView('calendar')
-  }
-
-  const handleDayKeyDown = (day: number, event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      selectDay(day)
-    }
-  }
+    return () => controller.abort()
+  }, [activeSessionId, fetchSessionReport])
 
   if (!open) return null
 
+  const expected = session ? session.expectedAmount ?? session.expectedCashAmount : null
+  const startOffset = (new Date(year, month, 1).getDay() + 6) % 7
+  // Siempre 6 semanas, para que el modal no cambie de alto entre meses
+  const cells = Array.from({ length: 42 }, (_, i) => new Date(year, month, i - startOffset + 1))
+  const isCurrentMonth = year === today.getFullYear() && month === today.getMonth()
+  const years = Array.from({ length: 5 }, (_, i) => today.getFullYear() - i)
+
+  const goTo = (newYear: number, newMonth: number) => {
+    let date = new Date(newYear, newMonth, 1)
+    if (date > today) date = new Date(today.getFullYear(), today.getMonth(), 1)
+    setYear(date.getFullYear())
+    setMonth(date.getMonth())
+    setSelectedDay(null)
+    setSessionIndex(0)
+  }
+
+  const reportTotals = activeReport?.session.id === session?.id ? activeReport?.totals : null
+  const openedByName = activeReport?.session.id === session?.id ? activeReport?.session.openedByName : undefined
+
   return (
-    <div
-      className={styles.overlay}
-      ref={overlayRef}
-      onClick={(event) => event.target === overlayRef.current && closeModal()}
-    >
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
+        ref={dialogRef}
         data-pos-modal
         role="dialog"
         aria-modal="true"
         aria-labelledby="cash-history-title"
-        className={`${styles.modal} ${view === 'sessions' ? styles.modalDetail : ''}`}
+        tabIndex={-1}
+        className={styles.modal}
       >
-        <div className={styles.header}>
-          <div className={styles.headerLeft}>
-            {view === 'sessions' ? (
-              <button
-                type="button"
-                className={styles.backBtn}
-                onClick={returnToCalendar}
-                aria-label="Volver al calendario"
-              >
-                <ArrowLeft size={18} />
+        <header className={styles.header}>
+          <h2 id="cash-history-title" className={styles.title}>Historial de caja</h2>
+          <button type="button" className={styles.iconBtn} onClick={onClose} aria-label="Cerrar">
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className={styles.layout}>
+          {/* Calendario */}
+          <section className={styles.calendarSection}>
+            <div className={styles.nav}>
+              <button type="button" className={styles.iconBtn} onClick={() => goTo(year, month - 1)} aria-label="Mes anterior">
+                <ChevronLeft size={20} />
               </button>
+              <div className={styles.selects}>
+                <select value={month} onChange={(e) => goTo(year, Number(e.target.value))} aria-label="Mes">
+                  {MONTHS_ES.map((name, i) => (
+                    <option key={name} value={i} disabled={year === today.getFullYear() && i > today.getMonth()}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select value={year} onChange={(e) => goTo(Number(e.target.value), month)} aria-label="Año">
+                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <button type="button" className={styles.iconBtn} onClick={() => goTo(year, month + 1)} disabled={isCurrentMonth} aria-label="Mes siguiente">
+                <ChevronRight size={20} />
+              </button>
+            </div>
+
+            <div className={styles.weekdays}>
+              {DAYS_ES.map((name) => <span key={name}>{name}</span>)}
+            </div>
+
+            <div className={styles.grid}>
+              {cells.map((date) => {
+                const day = date.getDate()
+                const inMonth = date.getMonth() === month
+                const list = inMonth ? sessionsByDay.get(day) ?? [] : []
+                const isToday = date.toDateString() === today.toDateString()
+
+                return (
+                  <button
+                    type="button"
+                    key={date.getTime()}
+                    className={`${styles.day} ${isToday ? styles.today : ''} ${inMonth && day === activeDay ? styles.selected : ''}`}
+                    disabled={list.length === 0}
+                    aria-pressed={inMonth && day === activeDay}
+                    aria-label={`${day} de ${MONTHS_ES[date.getMonth()]}, ${list.length} sesiones`}
+                    onClick={() => { setSelectedDay(day); setSessionIndex(0) }}
+                  >
+                    {day}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Detalle del día */}
+          <section className={styles.detail} aria-live="polite">
+            {loading ? (
+              <p className={styles.empty}><Loader2 size={20} className={styles.spinner} /> Cargando…</p>
+            ) : error ? (
+              <p className={`${styles.empty} ${styles.negative}`}><AlertTriangle size={18} /> {error}</p>
+            ) : !session || activeDay === null ? (
+              <p className={styles.empty}>No hay sesiones en este mes.</p>
             ) : (
-              <div className={styles.iconWrap} aria-hidden="true">
-                <Calendar size={16} />
+              <div key={`${month}-${activeDay}`} className={styles.enter}>
+                <h3 className={styles.date}>
+                  {new Date(year, month, activeDay).toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' })}
+                </h3>
+
+                {daySessions.length > 1 && (
+                  <div className={styles.tabs}>
+                    {daySessions.map((s, i) => (
+                      <button
+                        type="button"
+                        key={s.id}
+                        className={s.id === session.id ? styles.tabActive : ''}
+                        aria-pressed={s.id === session.id}
+                        onClick={() => setSessionIndex(i)}
+                      >
+                        {formatTime(s.openedAt)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div key={session.id} className={styles.enter}>
+                  <p className={styles.time}>
+                    {session.status === 'OPEN'
+                      ? `Abierta desde las ${formatTime(session.openedAt)}`
+                      : `De ${formatTime(session.openedAt)} a ${formatTime(session.closedAt)}`}
+                  </p>
+                  {openedByName && (
+                    <p className={styles.openedBy}>Abierta por {openedByName}</p>
+                  )}
+
+                  {session.difference != null && (
+                    <p className={`${styles.result} ${session.difference === 0 ? styles.positive : session.difference < 0 ? styles.negative : styles.warning}`}>
+                      {session.difference === 0
+                        ? 'Cuadró'
+                        : `${session.difference < 0 ? 'Faltaron' : 'Sobraron'} ${formatGs(Math.abs(session.difference))}`}
+                    </p>
+                  )}
+
+                  <dl className={styles.list}>
+                    {([
+                      ['Monto inicial', session.openingAmount],
+                      ['Efectivo esperado', expected],
+                      ['Efectivo contado', session.closingAmount],
+                      ['Ventas', session.totalSales],
+                      ['Compras', session.totalPurchases],
+                    ] as [string, number | null | undefined][])
+                      .filter(([, value]) => value != null)
+                      .map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{formatGs(value)}</dd>
+                        </div>
+                      ))}
+                  </dl>
+
+                  <details className={styles.details}>
+                    <summary>Ver desglose completo</summary>
+                    {reportLoading ? (
+                      <p className={styles.reportHint}>
+                        <Loader2 size={14} className={styles.spinner} /> Cargando desglose…
+                      </p>
+                    ) : reportError ? (
+                      <p className={`${styles.reportHint} ${styles.negative}`}>{reportError}</p>
+                    ) : reportTotals ? (
+                      <div className={styles.breakdown}>
+                        <div className={styles.breakdownGroup}>
+                          <p className={styles.breakdownTitle}>Ventas registradas</p>
+                          <BreakdownRow label="Efectivo" value={reportTotals.totalPhysicalCashSales} sign="+ " tone="positive" />
+                          <BreakdownRow label="Electrónico" value={reportTotals.totalElectronicSales} sign="+ " />
+                          <BreakdownRow label="A crédito" value={reportTotals.totalCreditSales} sign="+ " />
+                        </div>
+
+                        <div className={styles.breakdownGroup}>
+                          <p className={styles.breakdownTitle}>Cobros de deudas</p>
+                          <BreakdownRow label="Efectivo" value={reportTotals.totalCashDebtPayments} sign="+ " tone="positive" />
+                          <BreakdownRow label="Electrónico" value={reportTotals.totalElectronicDebtPayments} sign="+ " />
+                        </div>
+
+                        <div className={styles.breakdownGroup}>
+                          <p className={styles.breakdownTitle}>Compras registradas</p>
+                          <BreakdownRow label="Al contado" value={reportTotals.totalCashPurchases} sign="− " tone="negative" />
+                          <BreakdownRow label="A crédito" value={reportTotals.totalCreditPurchases} sign="− " />
+                        </div>
+
+                        <div className={styles.breakdownGroup}>
+                          <p className={styles.breakdownTitle}>Pagos a proveedores</p>
+                          <BreakdownRow label="En efectivo" value={reportTotals.totalCashPurchaseDebtPayments} sign="− " tone="negative" />
+                          <BreakdownRow label="Transferencias (no afectan efectivo)" value={reportTotals.totalElectronicPurchaseDebtPayments} />
+                        </div>
+
+                        <div className={styles.breakdownGroup}>
+                          <p className={styles.breakdownTitle}>Movimientos manuales</p>
+                          <BreakdownRow label="Ingresos manuales" value={reportTotals.totalManualInflows} sign="+ " tone="positive" />
+                          <BreakdownRow label="Egresos manuales" value={reportTotals.totalManualOutflows} sign="− " tone="negative" />
+
+                          {reportTotals.movements.length > 0 && (
+                            <ul className={styles.movementList}>
+                              {reportTotals.movements.map((movement) => (
+                                <li key={movement.id} className={styles.movementItem}>
+                                  <div className={styles.movementMeta}>
+                                    <span className={styles.movementDesc}>{movement.description}</span>
+                                    <span className={styles.movementTime}>{formatTime(movement.createdAt)}</span>
+                                  </div>
+                                  <span className={movement.type === 'IN' ? styles.positive : styles.negative}>
+                                    {movement.type === 'IN' ? '+ ' : '− '}{formatGs(movement.amount)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </details>
+                </div>
               </div>
             )}
-            <div>
-              <h2 id="cash-history-title" ref={detailHeadingRef} tabIndex={-1} className={styles.title}>
-                {view === 'sessions' ? 'Sesiones del día' : 'Historial de Caja'}
-              </h2>
-              <p className={styles.subtitle}>
-                {view === 'sessions'
-                  ? `${selectedDateLabel} · ${selectedSessions.length} ${selectedSessions.length === 1 ? 'sesión registrada' : 'sesiones registradas'}`
-                  : 'Sesiones registradas por fecha'}
-              </p>
-            </div>
-          </div>
-          <button type="button" className={styles.closeBtn} onClick={closeModal} aria-label="Cerrar">
-            <X size={16} />
-          </button>
+          </section>
         </div>
-
-        {view === 'calendar' ? (
-          <>
-            <div className={styles.calendarNav}>
-              <button type="button" className={styles.navBtn} onClick={prevMonth} aria-label="Mes anterior">
-                <ChevronLeft size={18} />
-              </button>
-              <span className={styles.monthLabel}>
-                {MONTHS_ES[currentMonth]} {currentYear}
-              </span>
-              <button type="button" className={styles.navBtn} onClick={nextMonth} disabled={isNextDisabled} aria-label="Mes siguiente">
-                <ChevronRight size={18} />
-              </button>
-            </div>
-
-            <div className={styles.calendarBody}>
-              {loading ? (
-                <div className={styles.loadingState}>
-                  <Loader2 size={24} className={styles.spinnerIcon} />
-                  <span>Cargando historial…</span>
-                </div>
-              ) : error ? (
-                <div className={styles.errorState}>
-                  <AlertTriangle size={18} />
-                  <span>{error}</span>
-                </div>
-              ) : (
-                <>
-                  <div className={styles.calendarGrid}>
-                    {DAYS_ES.map((dayName) => (
-                      <div key={dayName} className={styles.dayHeader}>{dayName}</div>
-                    ))}
-
-                    {Array.from({ length: startOffset }).map((_, index) => (
-                      <div key={`empty-${index}`} className={styles.dayCell} />
-                    ))}
-
-                    {Array.from({ length: daysInMonth }).map((_, index) => {
-                      const day = index + 1
-                      const daySessions = sessionsByDay.get(day) ?? []
-                      const isToday = day === today.getDate() && currentMonth === today.getMonth() && currentYear === today.getFullYear()
-                      const isFuture = new Date(currentYear, currentMonth, day) > today
-                      const hasOpenSession = daySessions.some((session) => session.status === 'OPEN')
-                      const sessionState = hasOpenSession ? 'OPEN' : daySessions[0]?.status
-
-                      let cellClass = styles.dayCell
-                      if (isToday) cellClass += ` ${styles.today}`
-                      if (isFuture) cellClass += ` ${styles.future}`
-                      if (selectedDay === day) cellClass += ` ${styles.selectedDay}`
-                      if (daySessions.length > 0) {
-                        cellClass += ` ${styles.hasSession}`
-                        if (sessionState === 'OPEN') cellClass += ` ${styles.sessionOpen}`
-                        if (sessionState === 'CLOSED') cellClass += ` ${styles.sessionClosed}`
-                      }
-
-                      return (
-                        <button
-                          type="button"
-                          key={day}
-                          ref={(element) => {
-                            if (element) dayCellRefs.current.set(day, element)
-                            else dayCellRefs.current.delete(day)
-                          }}
-                          className={cellClass}
-                          disabled={daySessions.length === 0}
-                          aria-label={daySessions.length > 0 ? `${day} de ${MONTHS_ES[currentMonth]}, ${daySessions.length} ${daySessions.length === 1 ? 'sesión' : 'sesiones'}` : undefined}
-                          aria-pressed={daySessions.length > 0 ? selectedDay === day : undefined}
-                          onClick={() => daySessions.length > 0 && selectDay(day)}
-                          onKeyDown={(event) => daySessions.length > 0 && handleDayKeyDown(day, event)}
-                        >
-                          <span className={styles.dayNumber}>{day}</span>
-                          {daySessions.length > 0 && (
-                            <div className={styles.sessionDot}>
-                              {daySessions.length > 1 ? (
-                                <span className={styles.sessionCount}>{daySessions.length}</span>
-                              ) : sessionState === 'OPEN' ? (
-                                <Unlock size={8} />
-                              ) : (
-                                <Lock size={8} />
-                              )}
-                            </div>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  <div className={styles.legend}>
-                    <div className={styles.legendItem}>
-                      <span className={`${styles.legendDot} ${styles.legendClosed}`} />
-                      <span>Cerrada</span>
-                    </div>
-                    <div className={styles.legendItem}>
-                      <span className={`${styles.legendDot} ${styles.legendOpen}`} />
-                      <span>Abierta</span>
-                    </div>
-                  </div>
-                  <p className={styles.calendarHint}>Seleccioná un día para consultar sus sesiones.</p>
-                </>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className={styles.sessionsView}>
-            <Accordion
-              type="single"
-              collapsible
-              value={expandedSessionId}
-              onValueChange={setExpandedSessionId}
-              className={styles.sessionAccordion}
-            >
-              {selectedSessions.map((session, index) => (
-                <AccordionItem key={session.id} value={session.id} className={styles.sessionCard}>
-                  <AccordionTrigger className={styles.sessionTrigger}>
-                    <span className={styles.sessionTriggerContent}>
-                      <span className={styles.sessionSummaryLine}>
-                        <span className={styles.sessionNumber}>Sesión {index + 1}</span>
-                        <span className={`${styles.sessionStatus} ${session.status === 'OPEN' ? styles.statusOpen : styles.statusClosed}`}>
-                          {session.status === 'OPEN' ? <Unlock size={12} /> : <Lock size={12} />}
-                          {session.status === 'OPEN' ? 'Abierta' : 'Cerrada'}
-                        </span>
-                      </span>
-                      <span className={styles.sessionTime}>
-                        <Clock size={13} aria-hidden="true" />
-                        Apertura: {formatTime(session.openedAt)}
-                        {session.closedAt && ` · Cierre: ${formatTime(session.closedAt)}`}
-                      </span>
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className={styles.sessionDetailsContent}>
-                    <div className={styles.sessionDetailsGrid}>
-                      <SessionDetail label="Monto inicial" value={formatGs(session.openingAmount)} />
-                      {(session.expectedAmount != null || session.expectedCashAmount != null) && (
-                        <SessionDetail label="Efectivo esperado" value={formatGs(session.expectedAmount ?? session.expectedCashAmount)} />
-                      )}
-                      {session.closingAmount != null && (
-                        <SessionDetail label="Efectivo contado" value={formatGs(session.closingAmount)} />
-                      )}
-                      <SessionDetail label="Ventas" value={formatGs(session.totalSales)} tone="positive" />
-                      {session.totalPurchases !== undefined && (
-                        <SessionDetail label="Compras" value={formatGs(session.totalPurchases)} />
-                      )}
-                      {session.totalManualInflows != null && (
-                        <SessionDetail label="Ingresos manuales" value={formatGs(session.totalManualInflows)} tone="positive" />
-                      )}
-                      {session.totalManualOutflows != null && (
-                        <SessionDetail label="Egresos manuales" value={formatGs(session.totalManualOutflows)} tone="negative" />
-                      )}
-                      {session.difference != null && (
-                        <SessionDetail
-                          label="Diferencia"
-                          value={`${session.difference > 0 ? '+' : ''}${formatGs(session.difference)}`}
-                          tone={session.difference > 0 ? 'positive' : session.difference < 0 ? 'negative' : undefined}
-                        />
-                      )}
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </div>
-        )}
       </div>
     </div>
   )

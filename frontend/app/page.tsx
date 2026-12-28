@@ -15,7 +15,7 @@ export default function HomePage() {
 
     const shouldRedirectToDashboard =
       isAuthenticated && (isAccessTokenValid(accessToken) || Boolean(refreshToken))
-    window.location.href = shouldRedirectToDashboard ? "/dashboard" : "/login"
+    window.location.href = shouldRedirectToDashboard ? "/dashboard/sales/pos" : "/login"
   }, [accessToken, isAuthenticated, mounted, refreshToken])
 
   return (

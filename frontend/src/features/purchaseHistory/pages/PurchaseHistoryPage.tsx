@@ -3,33 +3,24 @@
 import type React from "react"
 import { useState, useEffect, useCallback } from "react"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
 import {
     Search, Eye, Package, AlertCircle, Loader2,
     X, ChevronLeft, ChevronRight, CheckCircle2,
     Clock, XCircle, CreditCard, Banknote, FileText,
     Hash, Calendar, Building2, Receipt, Tag,
     ChevronDown, Ban
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { clearIdempotencyKey, prepareIdempotencyKey } from "@/src/shared/api/idempotency"
 import { useCashSession } from "@/src/features/cash-session/hooks/useCashSession"
 import { useCommercialCapabilities } from "@/src/shared/hooks/useCommercialCapabilities"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { API_BASE_URL } from "@/src/shared/config/api"
-import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
-import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import styles from "./PurchaseHistoryPage.module.css"
-import {
-    Combobox,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-    ComboboxList,
-    ComboboxPopup,
-    ComboboxTrigger,
-    ComboboxValue,
-} from "@/components/ui/combobox"
+import { SupplierCombobox, type SupplierOption } from "@/src/shared/components/SupplierCombobox"
 import { ConfirmDialog } from "@/src/shared/components/ConfirmDialog"
 import { DetailModalTabs, type DetailModalTab } from "@/src/shared/components/DetailModalTabs"
 import layout from "@/src/shared/styles/DetailModalLayout.module.css"
@@ -180,17 +171,11 @@ export function PurchaseHistoryPage() {
     const [dateTo, setDateTo] = useState("")
     const [page, setPage] = useState(1)
     const [totalItems, setTotalItems] = useState(0)
-    const LIMIT = 10
+    const LIMIT = 20
 
     // ── Supplier filter state ──────────────────────────────────────────────────
-    const [suppliers, setSuppliers] = useState<Supplier[]>([])
-    const [selectedSupplier, setSelectedSupplier] = useState<{ label: string; value: string } | null>(null)
-    const supplierId = selectedSupplier?.value || ""
-
-    const supplierItems = [
-        { label: "Todos los proveedores", value: "" },
-        ...suppliers.map(s => ({ label: s.name, value: s.id }))
-    ]
+    const [selectedSupplier, setSelectedSupplier] = useState<SupplierOption | null>(null)
+    const supplierId = selectedSupplier?.id || ""
 
     // ── Detail modal state ─────────────────────────────────────────────────────
     const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null)
@@ -260,20 +245,6 @@ export function PurchaseHistoryPage() {
         void fetchPurchases(controller.signal)
         return () => controller.abort()
     }, [fetchPurchases, search, debouncedSearch])
-
-    // Fetch all suppliers (avoiding limit=100 truncation)
-    useEffect(() => {
-        if (!accessToken) return
-        const controller = new AbortController()
-        const fetchSuppliers = async () => {
-            try {
-                const items = await fetchAllPaginated<Supplier>(`${API_BASE}/suppliers`, accessToken, controller.signal)
-                if (!controller.signal.aborted) setSuppliers(items)
-            } catch { /* silent */ }
-        }
-        void fetchSuppliers()
-        return () => controller.abort()
-    }, [accessToken])
 
     // Reset page on filter/search change
     useEffect(() => { setPage(1) }, [search, statusFilter, paymentFilter, dateFrom, dateTo, supplierId])
@@ -430,10 +401,10 @@ export function PurchaseHistoryPage() {
     const totalPages = Math.ceil(totalItems / LIMIT)
 
     return (
-        <div className={styles.page}>
+        <div className={dataTableStyles.page}>
             <Header title="Historial de compras" />
 
-            <div className={styles.container}>
+            <div className={dataTableStyles.container}>
 
                 {/* ── Error banner ── */}
                 {error && (
@@ -446,111 +417,103 @@ export function PurchaseHistoryPage() {
                     </div>
                 )}
 
-                <div className={styles.filtersBar}>
-                    <div className={styles.filtersRow}>
-                        <div className={styles.searchWrapper}>
-                            <Search size={15} className={styles.searchIcon} />
-                            <input
-                                className={styles.searchInput}
-                                placeholder="Buscar por factura, proveedor o RUC…"
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                            />
-                            {search && (
-                                <button type="button" className={styles.searchClear} onClick={() => setSearch("")}>
-                                    <X size={13} />
-                                </button>
-                            )}
-                        </div>
-
-                        {hasActiveFilters || supplierId ? (
-                            <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
-                                <X size={13} /> Limpiar filtros
+                <div className={dataTableStyles.filterBar}>
+                    <div className={styles.searchWrapper}>
+                        <Search size={15} className={styles.searchIcon} />
+                        <input
+                            className={styles.searchInput}
+                            placeholder="Buscar por factura, proveedor o RUC…"
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                        />
+                        {search && (
+                            <button type="button" className={styles.searchClear} onClick={() => setSearch("")}>
+                                <X size={13} />
                             </button>
-                        ) : null}
+                        )}
                     </div>
 
-                    <div className={styles.filtersRow}>
-                        <div className={styles.supplierFilter}>
-                            <Combobox 
-                                items={supplierItems} 
-                                value={selectedSupplier} 
-                                onValueChange={setSelectedSupplier}
+                    <div className={styles.supplierFilter}>
+                        <SupplierCombobox
+                            value={selectedSupplier}
+                            onChange={setSelectedSupplier}
+                            emptyOptionLabel="Todos los proveedores"
+                            placeholder="Todos los proveedores"
+                            triggerClassName={styles.supplierComboboxTrigger}
+                            showChevron
+                        />
+                    </div>
+
+                    <div className={styles.statusTabs}>
+                        {(["ALL", "RECEIVED", "FULLY_RETURNED", "CANCELLED"] as const).map(s => (
+                            <button
+                                key={s}
+                                type="button"
+                                className={`${styles.statusTab} ${statusFilter === s ? styles.statusTabActive : ""}`}
+                                onClick={() => setStatusFilter(s)}
                             >
-                                <ComboboxTrigger className={styles.supplierComboboxTrigger}>
-                                    <ComboboxValue placeholder="Todos los proveedores" />
-                                    <ChevronDown size={14} className={styles.comboboxIcon} />
-                                </ComboboxTrigger>
-                                <ComboboxPopup>
-                                    <ComboboxInput placeholder="Buscar proveedor..." />
-                                    <ComboboxList>
-                                        {(item) => (
-                                            <ComboboxItem key={item.value} value={item}>
-                                                {item.label}
-                                            </ComboboxItem>
-                                        )}
-                                    </ComboboxList>
-                                    <ComboboxEmpty>No se encontraron proveedores</ComboboxEmpty>
-                                </ComboboxPopup>
-                            </Combobox>
-                        </div>
-
-                        <div className={styles.statusTabs}>
-                            {(["ALL", "RECEIVED", "FULLY_RETURNED", "CANCELLED"] as const).map(s => (
-                                <button
-                                    key={s}
-                                    type="button"
-                                    className={`${styles.statusTab} ${statusFilter === s ? styles.statusTabActive : ""}`}
-                                    onClick={() => setStatusFilter(s)}
-                                >
-                                    {s === "ALL" ? "Todos los estados" : STATUS_CONFIG[s].label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className={styles.statusTabs}>
-                            {(["ALL", "CASH", "CREDIT"] as const).map(p => (
-                                <button
-                                    key={p}
-                                    type="button"
-                                    className={`${styles.statusTab} ${paymentFilter === p ? styles.statusTabActive : ""}`}
-                                    onClick={() => setPaymentFilter(p)}
-                                >
-                                    {p === "ALL" ? "Todo pago" : p === "CASH" ? "Contado" : "Crédito"}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className={styles.dateRange}>
-                            <input
-                                type="date"
-                                className={styles.dateInput}
-                                value={dateFrom}
-                                onChange={e => setDateFrom(e.target.value)}
-                                title="Desde"
-                            />
-                            <span className={styles.dateSeparator}>→</span>
-                            <input
-                                type="date"
-                                className={styles.dateInput}
-                                value={dateTo}
-                                onChange={e => setDateTo(e.target.value)}
-                                title="Hasta"
-                            />
-                        </div>
+                                {s === "ALL" ? "Todos" : STATUS_CONFIG[s].label}
+                            </button>
+                        ))}
                     </div>
+
+                    <div className={styles.statusTabs}>
+                        {(["ALL", "CASH", "CREDIT"] as const).map(p => (
+                            <button
+                                key={p}
+                                type="button"
+                                className={`${styles.statusTab} ${paymentFilter === p ? styles.statusTabActive : ""}`}
+                                onClick={() => setPaymentFilter(p)}
+                            >
+                                {p === "ALL" ? "Todo pago" : p === "CASH" ? "Contado" : "Crédito"}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className={styles.dateRange}>
+                        <input
+                            type="date"
+                            className={styles.dateInput}
+                            value={dateFrom}
+                            onChange={e => setDateFrom(e.target.value)}
+                            title="Desde"
+                        />
+                        <span className={styles.dateSeparator}>→</span>
+                        <input
+                            type="date"
+                            className={styles.dateInput}
+                            value={dateTo}
+                            onChange={e => setDateTo(e.target.value)}
+                            title="Hasta"
+                        />
+                    </div>
+
+                    {hasActiveFilters || supplierId ? (
+                        <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+                            <X size={13} /> Limpiar
+                        </button>
+                    ) : null}
                 </div>
 
-                <div className={dataTableStyles.historyResults}>
-                    <div className={`${tableStyles.tableCard} ${dataTableStyles.historyCard}`}>
-                        <div className={styles.tableToolbar}>
-                            <span className={styles.tableTitle}>
-                                Compras <span className={styles.tableCount}>{totalItems}</span>
-                            </span>
-                        </div>
-
-                        <div className={dataTableStyles.viewport}>
-                            <table className={`${tableStyles.table} ${dataTableStyles.naturalRows} ${dataTableStyles.compactCells} ${styles.historyTable}`}>
+                <DataTableCard
+                    loading={loading}
+                    scrollResetKey={page}
+                    ariaLabel="Historial de compras"
+                    footer={
+                        <Pagination
+                            className={dataTableStyles.fixedRegion}
+                            page={page}
+                            totalPages={totalPages}
+                            totalItems={totalItems}
+                            pageSize={LIMIT}
+                            itemLabel="compras"
+                            loading={loading}
+                            disabled={loading}
+                            onPageChange={setPage}
+                        />
+                    }
+                >
+                    <table className={`${tableStyles.table} ${dataTableStyles.compactCells} ${dataTableStyles.densityComfortable} ${styles.historyTable}`}>
                                 <thead className={tableStyles.tableHeader}>
                                     <tr>
                                         <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 180 }}>Nro. Factura</th>
@@ -562,8 +525,11 @@ export function PurchaseHistoryPage() {
                                         <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 70 }} />
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    {loading ? (
+                                <tbody
+                                    className={loading && purchases.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+                                    aria-busy={loading}
+                                >
+                                    {loading && purchases.length === 0 ? (
                                         <tr>
                                             <td colSpan={7}>
                                                 <div className={tableStyles.emptyState}>
@@ -632,58 +598,8 @@ export function PurchaseHistoryPage() {
                                         })
                                     )}
                                 </tbody>
-                            </table>
-                        </div>
-
-                        {totalPages > 1 && (
-                            <div className={`${styles.pagination} ${dataTableStyles.fixedRegion}`}>
-                                <span className={styles.paginationInfo}>
-                                    Mostrando {(page - 1) * LIMIT + 1}–{Math.min(page * LIMIT, totalItems)} de {totalItems}
-                                </span>
-                                <div className={styles.paginationControls}>
-                                    <button
-                                        type="button"
-                                        className={styles.pageBtn}
-                                        onClick={() => setPage(p => Math.max(1, p - 1))}
-                                        disabled={page === 1}
-                                    >
-                                        <ChevronLeft size={15} />
-                                    </button>
-                                    {Array.from({ length: totalPages }, (_, i) => i + 1)
-                                        .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
-                                        .reduce<(number | "...")[]>((acc, p, i, arr) => {
-                                            if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push("...")
-                                            acc.push(p)
-                                            return acc
-                                        }, [])
-                                        .map((p, i) =>
-                                            p === "..." ? (
-                                                <span key={`dots-${i}`} className={styles.pageDots}>…</span>
-                                            ) : (
-                                                <button
-                                                    key={p}
-                                                    type="button"
-                                                    className={`${styles.pageBtn} ${page === p ? styles.pageBtnActive : ""}`}
-                                                    onClick={() => setPage(p as number)}
-                                                >
-                                                    {p}
-                                                </button>
-                                            )
-                                        )
-                                    }
-                                    <button
-                                        type="button"
-                                        className={styles.pageBtn}
-                                        onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                                        disabled={page === totalPages}
-                                    >
-                                        <ChevronRight size={15} />
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
+                    </table>
+                </DataTableCard>
             </div>
 
             {selectedPurchase && (

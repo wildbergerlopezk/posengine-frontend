@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import { Plus } from "@/src/shared/components/icons"
+import { Pagination } from "@/src/shared/components/Pagination"
 import { ProductSearchModal, type ProductSearchItem } from "@/src/shared/components/ProductSearchModal"
 import { useLabelProductSearch } from "../hooks/useLabelProductSearch"
 import { MAX_LABELS_PER_PRODUCT, parseLabelQuantity } from "../utils/label-selection"
@@ -73,17 +74,18 @@ export function LabelProductPicker({ selectedProducts, onAdd, onClose }: LabelPr
           </button>
         </form>
       )}
-      {totalPages > 1 && (
-        <nav className={styles.pickerPagination} aria-label="Paginación de productos">
-          <button type="button" onClick={() => setPage(page - 1)} disabled={page <= 1 || loading} aria-label="Productos anteriores">
-            <ChevronLeft size={16} />
-          </button>
-          <span>Página {page} de {totalPages}</span>
-          <button type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages || loading} aria-label="Productos siguientes">
-            <ChevronRight size={16} />
-          </button>
-        </nav>
-      )}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={results.total}
+        pageSize={results.limit}
+        itemLabel="productos"
+        compact
+        loading={loading}
+        disabled={loading}
+        onPageChange={setPage}
+        ariaLabel="Paginación de productos"
+      />
     </div>
   )
 
@@ -133,7 +135,7 @@ function toLabelProduct(product: ProductSearchItem): LabelProduct {
     barcode: product.barcode,
     sku: product.sku,
     description: product.description,
-    imageUrl: product.imageUrl,
+    imageUrl: product.imageUrl ?? undefined,
     price: product.price,
   }
 }

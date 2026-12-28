@@ -117,6 +117,10 @@ export class CashSessionService {
 
   // ── Close ───────────────────────────────────────────────────────────────────
   async close(tenantId: string, sessionId: string, dto: CloseCashSessionDto) {
+    if (!Number.isFinite(dto.closingAmount) || dto.closingAmount < 0) {
+      throw new BadRequestException('El monto contado al cerrar la caja no puede ser negativo.')
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const locked = await tx.cashSession.updateMany({
         where: { id: sessionId, tenantId, status: CashSessionStatus.OPEN },

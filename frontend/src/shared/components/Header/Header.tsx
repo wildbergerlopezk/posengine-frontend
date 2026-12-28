@@ -6,6 +6,7 @@ import {
   Sun,
   Moon,
   Menu,
+  HelpCircle,
   Keyboard,
   RefreshCw,
   Download,
@@ -13,7 +14,7 @@ import {
   AlertCircle,
   Loader2,
   RotateCcw,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { useTheme } from "next-themes"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { useUpdaterStore } from "@/src/features/updater"
@@ -35,7 +36,7 @@ export function Header({
 
   const { resolvedTheme, setTheme } = useTheme()
   const mounted = useHydrated()
-  const { toggleShortcutsModal } = useUIStore()
+  const { toggleShortcutsModal, togglePageHelp } = useUIStore()
 
   const updaterStatus = useUpdaterStore((state) => state.status)
   const availableVersion = useUpdaterStore((state) => state.availableVersion)
@@ -208,6 +209,17 @@ export function Header({
         {renderUpdaterButton()}
 
         <button
+          type="button"
+          className={styles.iconButton}
+          onClick={togglePageHelp}
+          aria-label="Ayuda de esta sección"
+          title="¿Cómo funciona esta sección?"
+        >
+          <HelpCircle size={18} />
+        </button>
+
+        <button
+          type="button"
           className={styles.iconButton}
           onClick={toggleShortcutsModal}
           aria-label="Atajos de teclado"
@@ -217,6 +229,7 @@ export function Header({
         </button>
 
         <button
+          type="button"
           className={styles.iconButton}
           onClick={toggleTheme}
           aria-label={

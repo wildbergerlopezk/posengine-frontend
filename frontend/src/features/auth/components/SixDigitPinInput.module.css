@@ -31,3 +31,19 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+@media (max-height: 800px) {
+  .digit {
+    width: clamp(1.9rem, 7vw, 2.35rem);
+    height: 2.25rem;
+    font-size: 1.05rem;
+  }
+}
+
+@media (max-height: 640px) {
+  .digit {
+    width: clamp(1.85rem, 6.5vw, 2.2rem);
+    height: 2.05rem;
+    font-size: 1rem;
+  }
+}

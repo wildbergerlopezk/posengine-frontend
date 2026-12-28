@@ -1,7 +1,8 @@
 "use client"
 
 import type React from "react"
-import { Sidebar, KeyboardShortcutsModal, OfflineSyncProvider } from "@/src/shared/components"
+import { Sidebar, KeyboardShortcutsModal, OfflineSyncProvider, PageHelpModal } from "@/src/shared/components"
+import { useUIStore } from "@/src/shared/store/ui.store"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { getProfileApi } from "@/src/features/auth/api"
 import { isAccessTokenValid } from "@/src/features/auth/utils/auth.utils"
@@ -21,6 +22,8 @@ export default function DashboardLayout({
   const mounted = useHydrated()
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const { showHelp, setShowHelp } = useKeyboardNav()
+  const isPageHelpOpen = useUIStore((state) => state.isPageHelpOpen)
+  const closePageHelp = useUIStore((state) => state.closePageHelp)
 
   useEffect(() => {
     if (!mounted) return
@@ -70,6 +73,7 @@ export default function DashboardLayout({
         <Sidebar />
         <main className={styles.main}>{children}</main>
         {showHelp && <KeyboardShortcutsModal onClose={() => setShowHelp(false)} />}
+        {isPageHelpOpen && <PageHelpModal onClose={closePageHelp} />}
       </div>
     </OfflineSyncProvider>
   )

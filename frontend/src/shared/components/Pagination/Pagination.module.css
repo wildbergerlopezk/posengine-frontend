@@ -1,0 +1,252 @@
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-card);
+  font-size: 0.84rem;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.summary strong {
+  color: var(--color-foreground);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.spinner {
+  animation: paginationSpin 0.9s linear infinite;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+@keyframes paginationSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem 0.75rem;
+  margin-left: auto;
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: nowrap;
+}
+
+.pageBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.45rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pageBtn:hover:not(:disabled) {
+  background: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+
+.pageBtn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.pageBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageIndicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  height: 2rem;
+  padding: 0 0.65rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pageIndicator strong {
+  color: var(--color-foreground);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.jumpForm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-left: 0.625rem;
+  border-left: 1px solid var(--color-border);
+}
+
+.jumpLabel {
+  font-size: 0.78rem;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+}
+
+.jumpInput {
+  width: 3.75rem;
+  height: 2rem;
+  padding: 0 0.45rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.jumpInput:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.jumpInput:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.jumpBtn {
+  height: 2rem;
+  padding: 0 0.6rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.jumpBtn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.jumpBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Compact variant for modals and embedded selectors */
+.compact {
+  padding: 0.5rem 0.75rem;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.78rem;
+}
+
+.compact .pageBtn {
+  min-width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.75rem;
+  padding: 0 0.35rem;
+}
+
+.compact .pageIndicator {
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+
+.compact .jumpForm {
+  padding-left: 0.5rem;
+}
+
+.compact .jumpInput {
+  width: 3.25rem;
+  height: 1.75rem;
+  font-size: 0.75rem;
+}
+
+.compact .jumpBtn {
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .pagination {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .actions {
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .jumpForm {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+@media (max-height: 760px) {
+  .pagination {
+    padding: 0.5rem 0.85rem;
+    gap: 0.5rem 0.75rem;
+    font-size: 0.78rem;
+  }
+  .pageBtn,
+  .pageIndicator,
+  .jumpInput,
+  .jumpBtn {
+    height: 1.8rem;
+    font-size: 0.76rem;
+  }
+  .pageBtn {
+    min-width: 1.8rem;
+  }
+}

@@ -1,0 +1,26 @@
+enum ProductRequestStatus {
+  PENDING
+  PURCHASED
+  DISMISSED
+}
+
+model ProductRequest {
+  id              String               @id @default(uuid())
+  tenantId        String
+  name            String
+  normalizedName  String
+  notes           String?
+  requestCount    Int                  @default(1)
+  status          ProductRequestStatus @default(PENDING)
+  lastRequestedAt DateTime             @default(now())
+  createdByUserId String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdByUser User?  @relation("ProductRequestCreatedByUser", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, requestCount(sort: Desc), lastRequestedAt(sort: Desc)], map: "product_requests_tenant_status_count_idx")
+  @@index([tenantId, normalizedName], map: "product_requests_tenant_normalized_name_idx")
+  @@map("product_requests")
+}

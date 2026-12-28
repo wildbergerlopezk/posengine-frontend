@@ -7,8 +7,8 @@ import {
   LayoutDashboard, ShoppingCart, Package, Users, Truck,
   Wallet, Printer, Settings, ShoppingBag, History,
   PlusCircle, List, Tags, Tag, Building2, LogOut, Menu,
-  ChevronDown, ChevronRight, HelpCircle, Layers
-} from "lucide-react"
+  ChevronDown, ChevronRight, HelpCircle, Layers, BarChart3
+} from "@/src/shared/components/icons"
 import { toast } from "sonner"
 import { logoutApi } from "@/src/features/auth/api/logout.api"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
@@ -66,6 +66,12 @@ const navItems = [
     href: "/dashboard/cash",
     label: "Caja",
     icon: Wallet,
+  },
+
+  {
+    href: "/dashboard/reports",
+    label: "Reportes",
+    icon: BarChart3,
   },
 
   // {

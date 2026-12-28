@@ -3,6 +3,9 @@
 import { useState, useEffect, useCallback } from "react"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"
+import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import { toast } from "sonner"
 import styles from "./internal-receipts.module.css"
 import {
@@ -19,7 +22,7 @@ import {
   Download,
   Layers,
   Ban,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 
 interface InternalReceipt {
   id: string
@@ -75,7 +78,7 @@ export default function InternalReceiptsPage() {
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalItems, setTotalItems] = useState(0)
-  const LIMIT = 10
+  const LIMIT = 20
 
   // Filters
   const [companyFilter, setCompanyFilter] = useState("")
@@ -347,7 +350,7 @@ export default function InternalReceiptsPage() {
     }
   }
 
-  // Print PDF using printService (silent local or browser fallback)
+  // Print PDF using printService
   const handlePrintPdf = async () => {
     if (pdfBlob && previewReceipt) {
       try {
@@ -406,160 +409,216 @@ export default function InternalReceiptsPage() {
   )
 
   return (
-    <div className={styles.container}>
-      {/* Header */}
-      <div className={styles.headerSection}>
-        <div>
-          <h1 className={styles.title}>Comprobantes de Control Interno</h1>
-          <p className={styles.subtitle}>
-            Gestione y emita comprobantes administrativos de uso interno generados directamente en PDF por el servidor.
-          </p>
-        </div>
-        <button onClick={() => setIsCreateOpen(true)} className={styles.emitButton}>
-          <Plus size={18} />
-          Emitir Comprobante
-        </button>
-      </div>
+    <div className={dataTableStyles.page}>
+      <Header title="Comprobantes internos" />
 
-      {/* Filters Panel */}
-      <div className={styles.filtersPanel}>
-        <div className={styles.filterGroup}>
-          <label className={styles.filterLabel}>Estado</label>
-          <select
-            value={voidedFilter}
-            onChange={(e) => setVoidedFilter(e.target.value as any)}
-            className={styles.filterSelect}
-          >
-            <option value="ALL">Todos los Estados</option>
-            <option value="ACTIVE">Activos</option>
-            <option value="VOIDED">Anulados</option>
-          </select>
-        </div>
-
-        <div className={styles.filterGroup}>
-          <label className={styles.filterLabel}>Desde</label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className={styles.filterInput}
-          />
-        </div>
-
-        <div className={styles.filterGroup}>
-          <label className={styles.filterLabel}>Hasta</label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className={styles.filterInput}
-          />
-        </div>
-
-        <div className={styles.filterGroup} style={{ justifyContent: "flex-end" }}>
-          <button onClick={fetchReceipts} className={styles.searchButton}>
-            <Search size={16} />
-            Buscar
-          </button>
-        </div>
-      </div>
-
-      {/* Receipts Table */}
-      <div className={styles.tableCard}>
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3" style={{ padding: "5rem 0", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem" }}>
-            <RefreshCw className="animate-spin text-primary" size={32} style={{ color: "var(--primary)" }} />
-            <p style={{ fontSize: "0.875rem", color: "var(--muted-foreground)" }}>Cargando comprobantes...</p>
+      <div className={dataTableStyles.container}>
+        {/* Compact Filter Bar */}
+        <div className={dataTableStyles.filterBar}>
+          <div className={styles.statusTabs}>
+            {([
+              { value: "ALL", label: "Todos" },
+              { value: "ACTIVE", label: "Activos" },
+              { value: "VOIDED", label: "Anulados" },
+            ] as const).map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                className={`${styles.statusTab} ${voidedFilter === tab.value ? styles.statusTabActive : ""}`}
+                onClick={() => {
+                  setVoidedFilter(tab.value)
+                  setPage(1)
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-        ) : receipts.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "5rem 0" }}>
-            <FileText className="mx-auto" size={48} style={{ color: "var(--muted-foreground)", opacity: 0.4, margin: "0 auto 1rem" }} />
-            <h3 style={{ fontWeight: 600, fontSize: "1.125rem" }}>No se encontraron comprobantes</h3>
-            <p style={{ fontSize: "0.875rem", color: "var(--muted-foreground)", marginTop: "0.25rem" }}>Intente cambiar los filtros o emita un comprobante nuevo.</p>
+
+          <div className={styles.dateRange}>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value)
+                setPage(1)
+              }}
+              className={styles.dateInput}
+              title="Desde"
+            />
+            <span className={styles.dateSeparator}>→</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value)
+                setPage(1)
+              }}
+              className={styles.dateInput}
+              title="Hasta"
+            />
           </div>
-        ) : (
-          <div className={styles.tableWrapper}>
-            <table className={styles.table}>
-              <thead>
-                <tr className={styles.tableHeaderRow}>
-                  <th className={styles.th}>Nro. Comprobante</th>
-                  <th className={styles.th}>Fecha Emisión</th>
-                  <th className={styles.th}>Empresa</th>
-                  <th className={styles.th}>Cliente</th>
-                  <th className={styles.th}>Total</th>
-                  <th className={styles.th}>Estado</th>
-                  <th className={styles.th} style={{ textAlign: "right" }}>Acciones</th>
+
+          {(voidedFilter !== "ALL" || dateFrom || dateTo) && (
+            <button
+              type="button"
+              className={styles.clearFiltersBtn}
+              onClick={() => {
+                setVoidedFilter("ALL")
+                setDateFrom("")
+                setDateTo("")
+                setPage(1)
+              }}
+            >
+              <X size={13} /> Limpiar
+            </button>
+          )}
+
+          <div className={dataTableStyles.filterBarEnd}>
+            <button type="button" onClick={() => setIsCreateOpen(true)} className={styles.emitButtonCompact}>
+              <Plus size={16} />
+              Emitir comprobante
+            </button>
+          </div>
+        </div>
+
+        {/* Receipts Table */}
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Listado de comprobantes internos"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={page}
+              totalPages={Math.ceil(totalItems / LIMIT)}
+              totalItems={totalItems}
+              pageSize={LIMIT}
+              itemLabel="comprobantes"
+              loading={loading}
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className={`${dataTableStyles.table} ${dataTableStyles.densityCompact} ${styles.receiptsTable}`}>
+            <thead>
+              <tr>
+                <th className={dataTableStyles.th} style={{ width: "16%" }}>Nro. Comprobante</th>
+                <th className={dataTableStyles.th} style={{ width: "15%" }}>Fecha Emisión</th>
+                <th className={dataTableStyles.th} style={{ width: "18%" }}>Empresa</th>
+                <th className={dataTableStyles.th} style={{ width: "20%" }}>Cliente</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "11%" }}>Total</th>
+                <th className={dataTableStyles.th} style={{ width: "8%" }}>Estado</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "12%" }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody
+              className={loading && receipts.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              aria-busy={loading}
+            >
+              {loading && receipts.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className={dataTableStyles.emptyState}>
+                      <RefreshCw size={24} className={dataTableStyles.spinner} />
+                      <span>Cargando comprobantes…</span>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {receipts.map((receipt) => {
+              ) : receipts.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className={dataTableStyles.emptyState}>
+                      <FileText size={36} />
+                      <strong>No se encontraron comprobantes</strong>
+                      <span>Intente cambiar los filtros o emita un comprobante nuevo.</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                receipts.map((receipt) => {
                   const comp = receipt.snapshot?.company
                   const cust = receipt.snapshot?.customer
                   return (
-                    <tr key={receipt.id} className={styles.tr}>
-                      <td className={styles.docNumberCol}>
+                    <tr key={receipt.id} className={dataTableStyles.row}>
+                      <td className={`${dataTableStyles.td} ${styles.docNumberCol}`}>
                         CI-{String(receipt.docNumber).padStart(7, "0")}
                       </td>
-                      <td className={styles.td}>{formatDate(receipt.createdAt)}</td>
-                      <td className={styles.td}>{comp?.legalName || "N/A"}</td>
-                      <td className={styles.td}>
+                      <td className={`${dataTableStyles.td} ${styles.cellEllipsis}`} title={formatDate(receipt.createdAt)}>
+                        {formatDate(receipt.createdAt)}
+                      </td>
+                      <td className={`${dataTableStyles.td} ${styles.cellEllipsis}`} title={comp?.legalName || "N/A"}>
+                        {comp?.legalName || "N/A"}
+                      </td>
+                      <td className={`${dataTableStyles.td} ${styles.cellEllipsis}`} title={cust?.name || "Consumidor Final"}>
                         {cust?.name || <span style={{ color: "var(--muted-foreground)", fontStyle: "italic" }}>Consumidor Final</span>}
                       </td>
-                      <td className={styles.td} style={{ fontWeight: 600 }}>{formatCurrency(receipt.total)}</td>
-                      <td className={styles.td}>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`} style={{ fontWeight: 600 }}>
+                        {formatCurrency(receipt.total)}
+                      </td>
+                      <td className={dataTableStyles.td}>
                         {receipt.voided ? (
                           <span className={styles.badgeVoided}>Anulado</span>
                         ) : (
                           <span className={styles.badgeActive}>Activo</span>
                         )}
                       </td>
-                      <td className={styles.td} style={{ textAlign: "right" }}>
-                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`}>
+                        <div className={styles.rowActions}>
                           <button
+                            type="button"
                             onClick={() => handlePreviewPdf(receipt)}
                             title="Ver PDF / Imprimir"
-                            style={{ padding: "0.5rem", borderRadius: "0.375rem", color: "var(--primary)", cursor: "pointer" }}
+                            className={styles.rowActionBtn}
+                            style={{ color: "var(--primary)" }}
                           >
-                            <Printer size={16} />
+                            <Printer size={15} />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleQuickPrint(receipt)}
-                            title="Impresión rápida directa (silenciosa)"
-                            style={{ padding: "0.5rem", borderRadius: "0.375rem", color: "var(--color-primary-hover)", cursor: "pointer" }}
+                            title="Impresión rápida"
+                            className={styles.rowActionBtn}
+                            style={{ color: "var(--color-primary-hover)" }}
                           >
-                            <Layers size={16} />
+                            <Layers size={15} />
                           </button>
                           {!receipt.voided && (
                             <button
+                              type="button"
                               onClick={() => {
                                 setVoidingId(receipt.id)
                                 setIsVoidOpen(true)
                               }}
                               title="Anular Comprobante"
-                              style={{ padding: "0.5rem", borderRadius: "0.375rem", color: "#f59e0b", cursor: "pointer" }}
+                              className={styles.rowActionBtn}
+                              style={{ color: "#f59e0b" }}
                             >
-                              <Ban size={16} />
+                              <Ban size={15} />
                             </button>
                           )}
                           <button
+                            type="button"
                             onClick={() => {
                               setDeletingId(receipt.id)
                               setIsDeleteOpen(true)
                             }}
                             title="Eliminar Comprobante Definitivamente"
-                            style={{ padding: "0.5rem", borderRadius: "0.375rem", color: "var(--destructive)", cursor: "pointer" }}
+                            className={styles.rowActionBtn}
+                            style={{ color: "var(--destructive)" }}
                           >
-                            <Trash2 size={16} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       </td>
                     </tr>
                   )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                })
+              )}
+            </tbody>
+          </table>
+        </DataTableCard>
       </div>
 
       {/* MODAL: CREATE INTERNAL RECEIPT */}

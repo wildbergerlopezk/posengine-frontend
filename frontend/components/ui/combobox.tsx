@@ -44,10 +44,21 @@ interface ComboboxProps {
   items: ComboboxItem[]
   value?: ComboboxItem | null
   onValueChange?: (item: ComboboxItem | null) => void
+  onOpenChange?: (open: boolean) => void
+  onSearchChange?: (search: string) => void
+  disableClientFilter?: boolean
   children: React.ReactNode
 }
 
-export function Combobox({ items, value, onValueChange, children }: ComboboxProps) {
+export function Combobox({
+  items,
+  value,
+  onValueChange,
+  onOpenChange,
+  onSearchChange,
+  disableClientFilter = false,
+  children,
+}: ComboboxProps) {
   const [open, setOpenRaw] = useState(false)
   const [search, setSearchRaw] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
@@ -59,19 +70,27 @@ export function Combobox({ items, value, onValueChange, children }: ComboboxProp
 
   const selected = value !== undefined ? value : internalSelected
 
-  const filtered = search.trim()
-    ? items.filter(i => i.label.toLowerCase().includes(search.trim().toLowerCase()))
-    : items
+  const filtered = disableClientFilter
+    ? items
+    : search.trim()
+      ? items.filter(i => i.label.toLowerCase().includes(search.trim().toLowerCase()))
+      : items
 
   const setOpen = useCallback((v: boolean) => {
     setOpenRaw(v)
-    if (!v) { setSearchRaw(""); setActiveIndex(0) }
-  }, [])
+    onOpenChange?.(v)
+    if (!v) {
+      setSearchRaw("")
+      setActiveIndex(0)
+      onSearchChange?.("")
+    }
+  }, [onOpenChange, onSearchChange])
 
   const setSearch = useCallback((v: string) => {
     setSearchRaw(v)
     setActiveIndex(0)
-  }, [])
+    onSearchChange?.(v)
+  }, [onSearchChange])
 
   const selectItem = useCallback((item: ComboboxItem) => {
     if (value === undefined) setInternalSelected(item)
@@ -112,10 +131,16 @@ export function Combobox({ items, value, onValueChange, children }: ComboboxProp
 interface ComboboxTriggerProps {
   children: React.ReactNode
   className?: string
+  buttonRef?: React.RefObject<HTMLButtonElement | null>
 }
 
-export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
+export function ComboboxTrigger({ children, className, buttonRef }: ComboboxTriggerProps) {
   const { open, setOpen, triggerId, popupId, triggerRef } = useCombobox()
+
+  const setMergedRef = useCallback((node: HTMLButtonElement | null) => {
+    triggerRef.current = node
+    if (buttonRef) buttonRef.current = node
+  }, [triggerRef, buttonRef])
 
   return (
     <SelectButton
@@ -138,7 +163,7 @@ export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
       aria-haspopup="listbox"
       aria-expanded={open}
       aria-controls={popupId}
-      ref={triggerRef}
+      ref={setMergedRef}
       onClick={() => setOpen(!open)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {

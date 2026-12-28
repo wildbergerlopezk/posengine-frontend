@@ -121,7 +121,7 @@
 } 
  
 .invoice { 
-  font-family: ui-monospace, monospace; 
+  font-family: var(--font-mono);
   font-size: 0.78rem; 
   background: var(--color-muted); 
   padding: 0.15rem 0.4rem; 

@@ -41,6 +41,8 @@ model Product {
   @@unique([barcode, tenantId])
   @@index([tenantId])
   @@index([tenantId, isActive, name])
+  @@index([tenantId, createdAt(sort: Desc), id(sort: Desc)], map: "products_tenantId_createdAt_id_idx")
+  @@index([tenantId, isActive, createdAt(sort: Desc), id(sort: Desc)], map: "products_tenantId_isActive_createdAt_id_idx")
   @@index([categoryId])
   @@index([subcategoryId])
   @@index([supplierId])

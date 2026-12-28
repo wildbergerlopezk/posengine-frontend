@@ -1,7 +1,7 @@
 "use client"
 
 import { useHydrated } from "@/src/shared/hooks/useHydrated"
-import { Construction, ArrowLeft } from "lucide-react"
+import { Construction, ArrowLeft } from "@/src/shared/components/icons"
 import Link from "next/link"
 import styles from "./UnderConstruction.module.css"
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { X, DollarSign, Loader2, Wallet } from 'lucide-react'
+import { X, DollarSign, Loader2, Wallet } from '@/src/shared/components/icons'
 import styles from './OpenCashModal.module.css'
 
 interface Props {

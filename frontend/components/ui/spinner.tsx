@@ -1,4 +1,4 @@
-import { Loader2Icon } from 'lucide-react'
+import { Loader2Icon } from '@/src/shared/components/icons'
 
 import { cn } from '@/lib/utils'
 

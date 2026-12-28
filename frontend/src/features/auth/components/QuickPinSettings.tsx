@@ -1,17 +1,20 @@
 "use client"
 
-import { useEffect, useState } from 'react'
-import { LockKeyhole } from 'lucide-react'
+import { FormEvent, useEffect, useState } from 'react'
 import { quickPinApi } from '../api/quick-pin.api'
+import { PinIllustration } from './PinIllustration'
 import { SixDigitPinInput } from './SixDigitPinInput'
 import styles from './QuickPinSettings.module.css'
+
+const emptyPin = () => Array.from({ length: 6 }, () => '')
 
 export function QuickPinSettings() {
   const [enabled, setEnabled] = useState(false)
   const [deviceAuthorized, setDeviceAuthorized] = useState(false)
   const [password, setPassword] = useState('')
-  const [pin, setPin] = useState<string[]>(() => Array.from({ length: 6 }, () => ''))
-  const [confirmPin, setConfirmPin] = useState<string[]>(() => Array.from({ length: 6 }, () => ''))
+  const [showPassword, setShowPassword] = useState(false)
+  const [pin, setPin] = useState<string[]>(emptyPin)
+  const [confirmPin, setConfirmPin] = useState<string[]>(emptyPin)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
@@ -31,161 +34,156 @@ export function QuickPinSettings() {
     return () => { mounted = false }
   }, [])
 
+  const code = pin.join('')
+  const confirmation = confirmPin.join('')
+  const complete = /^\d{6}$/.test(code) && /^\d{6}$/.test(confirmation)
+  const mismatch = complete && code !== confirmation
+  const canSave = !saving && !!password && complete && !mismatch
+
   const clearFields = () => {
     setPassword('')
-    setPin(Array.from({ length: 6 }, () => ''))
-    setConfirmPin(Array.from({ length: 6 }, () => ''))
+    setShowPassword(false)
+    setPin(emptyPin())
+    setConfirmPin(emptyPin())
   }
 
-  const setup = async () => {
+  // Envuelve las tres acciones: limpia avisos, bloquea botones y muestra errores
+  const run = async (action: () => Promise<string>, fallback: string) => {
     setError('')
     setMessage('')
-    if (!password) return setError('Ingresá tu contraseña actual.')
-    if (!pin.every((digit) => /^\d$/.test(digit))) return setError('El PIN debe tener seis dígitos.')
-    if (!confirmPin.every((digit) => /^\d$/.test(digit))) return setError('Confirmá los seis dígitos del PIN.')
-    if (pin.join('') !== confirmPin.join('')) return setError('Los PIN no coinciden.')
-
-    const wasEnabled = enabled
     setSaving(true)
     try {
-      await quickPinApi.setup(password, pin.join(''), confirmPin.join(''))
-      setEnabled(true)
-      setDeviceAuthorized(true)
-      setMessage(wasEnabled
-        ? 'Código actualizado. Este dispositivo quedó autorizado por 30 días.'
-        : 'Acceso rápido activado y dispositivo autorizado por 30 días.')
-      clearFields()
+      setMessage(await action())
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo configurar el acceso rápido.')
+      setError(cause instanceof Error ? cause.message : fallback)
     } finally {
       setSaving(false)
     }
   }
 
-  const disable = async () => {
-    setError('')
-    setMessage('')
-    if (!password) return setError('Ingresá tu contraseña actual para desactivar el acceso rápido.')
+  const setup = (event: FormEvent) => {
+    event.preventDefault()
+    if (!canSave) return
+    void run(async () => {
+      await quickPinApi.setup(password, code, confirmation)
+      const wasEnabled = enabled
+      setEnabled(true)
+      setDeviceAuthorized(true)
+      clearFields()
+      return wasEnabled
+        ? 'Código actualizado. Este dispositivo quedó autorizado por 30 días.'
+        : 'Acceso rápido activado y dispositivo autorizado por 30 días.'
+    }, 'No se pudo configurar el acceso rápido.')
+  }
 
-    setSaving(true)
-    try {
+  const disable = () => {
+    if (!password) return setError('Ingresá tu contraseña actual para desactivar el acceso rápido.')
+    void run(async () => {
       await quickPinApi.disable(password)
       setEnabled(false)
       setDeviceAuthorized(false)
-      setMessage('El acceso rápido fue desactivado en todos los dispositivos.')
       clearFields()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo desactivar el acceso rápido.')
-    } finally {
-      setSaving(false)
-    }
+      return 'El acceso rápido fue desactivado en todos los dispositivos.'
+    }, 'No se pudo desactivar el acceso rápido.')
   }
 
-  const revokeDevice = async () => {
-    setError('')
-    setMessage('')
-    setSaving(true)
-    try {
+  const revokeDevice = () => {
+    void run(async () => {
       await quickPinApi.revokeDevice()
       setDeviceAuthorized(false)
-      setMessage('Este dispositivo ya no puede acceder mediante PIN. El código de tu cuenta sigue configurado.')
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo revocar el dispositivo.')
-    } finally {
-      setSaving(false)
-    }
+      return 'Este dispositivo ya no puede acceder mediante PIN. El código de tu cuenta sigue configurado.'
+    }, 'No se pudo revocar el dispositivo.')
   }
+
+  if (loading) {
+    return <p className={styles.loading} role="status">Consultando configuración…</p>
+  }
+
+  if (statusError) {
+    return <p className={styles.error} role="alert">No se pudo consultar la configuración del PIN. Recargá para volver a intentar.</p>
+  }
+
+  const status = !enabled
+    ? 'PIN sin configurar en esta cuenta'
+    : deviceAuthorized
+      ? 'PIN activo · este equipo está autorizado'
+      : 'PIN activo en tu cuenta · este equipo no está autorizado'
 
   return (
     <section className={styles.section} aria-labelledby="quick-pin-title">
-      {loading ? (
-        <p className={styles.statusMessage} role="status">Consultando configuración…</p>
-      ) : statusError ? (
-        <p className={styles.error} role="alert">No se pudo consultar la configuración del PIN. Recargá para volver a intentar.</p>
-      ) : (
-        <div className={styles.grid}>
-          <div className={styles.overview}>
-            <header className={styles.header}>
-              <span className={styles.icon} aria-hidden="true"><LockKeyhole size={19} /></span>
-              <div>
-                <h2 id="quick-pin-title" className={styles.title}>Inicio de sesión rápido</h2>
-                <p className={styles.description}>Configurá un PIN de seis dígitos para ingresar sin escribir tu correo y contraseña cada vez.</p>
-              </div>
-            </header>
+      <div className={styles.panel}>
+        <header className={styles.header}>
+          <h2 id="quick-pin-title" className={styles.title}>
+            {enabled ? 'Cambiar PIN de acceso rápido' : 'Configurar PIN de acceso rápido'}
+          </h2>
+        </header>
 
-            <div className={`${styles.status} ${enabled ? styles.statusActive : styles.statusInactive}`} role="status">
-              <span className={styles.statusDot} aria-hidden="true" />
-              {enabled ? 'El acceso rápido está activado.' : 'Todavía no configuraste un PIN.'}
-            </div>
-
-            {enabled && (
-              <div className={`${styles.deviceState} ${deviceAuthorized ? styles.deviceActive : styles.deviceInactive}`} role="status">
-                <span className={styles.statusDot} aria-hidden="true" />
-                Dispositivo autorizado · {deviceAuthorized ? 'Activo' : 'No autorizado'}
-              </div>
-            )}
-
-            <div className={styles.explainer}>
-              <h3>¿Cómo funciona?</h3>
-              <p>{enabled
-                ? 'Ingresá tu contraseña actual para cambiar el PIN. También podés desactivar el acceso rápido o revocar este dispositivo.'
-                : 'Ingresá tu contraseña actual, elegí un código de seis números y repetilo para confirmarlo. Este dispositivo quedará autorizado por 30 días.'}</p>
-            </div>
-
-            {enabled && deviceAuthorized && (
-              <button type="button" className={styles.forgetButton} disabled={saving} onClick={revokeDevice}>
-                Olvidar este dispositivo
-              </button>
-            )}
-          </div>
-
-          <div className={styles.formPanel}>
-            <h3 className={styles.formTitle}>{enabled ? 'Cambiar código de acceso' : 'Configurar código de acceso'}</h3>
-            <label className={styles.field}>
-              <span>Contraseña actual</span>
+        <form className={styles.form} onSubmit={setup}>
+          <div className={styles.field}>
+            <label htmlFor="quick-pin-password">Contraseña actual</label>
+            <span className={styles.hint}>La pedimos para confirmar que sos el titular de la cuenta.</span>
+            <div className={styles.password}>
               <input
-                type="password"
+                id="quick-pin-password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
+                placeholder="Ingresá tu contraseña actual"
                 value={password}
                 onChange={(event) => { setPassword(event.target.value); setError(''); setMessage('') }}
                 disabled={saving}
               />
-            </label>
-
-            <div className={styles.codeColumns}>
-              <div className={styles.codeField}>
-                <span className={styles.fieldLabel}>{enabled ? 'Nuevo PIN' : 'PIN de acceso rápido'}</span>
-                <span className={styles.hint}>Seis dígitos.</span>
-                <SixDigitPinInput label={enabled ? 'Nuevo PIN' : 'PIN de acceso rápido'} value={pin} onChange={setPin} disabled={saving} />
-              </div>
-              <div className={styles.codeField}>
-                <span className={styles.fieldLabel}>Confirmar PIN</span>
-                <span className={styles.hint}>Repetí el código.</span>
-                <SixDigitPinInput label="Confirmar PIN" value={confirmPin} onChange={setConfirmPin} disabled={saving} />
-              </div>
-            </div>
-
-            {error && <p className={styles.error} role="alert">{error}</p>}
-            {message && <p className={styles.successMessage} role="status">{message}</p>}
-
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.saveButton}
-                disabled={saving || !password || !pin.every((digit) => /^\d$/.test(digit)) || !confirmPin.every((digit) => /^\d$/.test(digit)) || pin.join('') !== confirmPin.join('')}
-                onClick={setup}
-              >
-                {saving ? 'Guardando…' : enabled ? 'Guardar nuevo PIN' : 'Activar acceso rápido'}
+              <button type="button" onClick={() => setShowPassword((value) => !value)} aria-pressed={showPassword}>
+                {showPassword ? 'Ocultar' : 'Mostrar'}
               </button>
-              {enabled && (
-                <button type="button" className={styles.disableButton} disabled={saving || !password} onClick={disable}>
-                  Desactivar acceso rápido
-                </button>
-              )}
             </div>
           </div>
-        </div>
-      )}
+
+          <hr className={styles.divider} />
+
+          <div className={styles.pinField}>
+            <span>{enabled ? 'Nuevo PIN (6 dígitos)' : 'PIN de acceso rápido (6 dígitos)'}</span>
+            <span className={styles.hint}>Elegí 6 números fáciles de recordar.</span>
+            <SixDigitPinInput label={enabled ? 'Nuevo PIN' : 'PIN'} value={pin} onChange={setPin} disabled={saving} />
+          </div>
+
+          <div className={styles.pinField}>
+            <span>Confirmar PIN</span>
+            <span className={styles.hint}>Volvé a escribir los mismos 6 números.</span>
+            <SixDigitPinInput label="Confirmar PIN" value={confirmPin} onChange={setConfirmPin} disabled={saving} />
+          </div>
+
+          {mismatch && <p className={styles.error} role="alert">Los PIN no coinciden.</p>}
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          {message && <p className={styles.success} role="status">{message}</p>}
+
+          <button type="submit" className={styles.save} disabled={!canSave}>
+            {saving ? 'Guardando…' : enabled ? 'Guardar nuevo PIN' : 'Activar acceso rápido'}
+          </button>
+        </form>
+
+        {enabled && (
+          <div className={styles.secondary}>
+            {deviceAuthorized && (
+              <button type="button" disabled={saving} onClick={revokeDevice}>
+                Olvidar este dispositivo
+              </button>
+            )}
+            <button type="button" className={styles.danger} disabled={saving} onClick={disable}>
+              Desactivar acceso rápido
+            </button>
+          </div>
+        )}
+
+        <p className={`${styles.status} ${enabled ? styles.statusOn : ''}`} role="status">
+          {status}
+        </p>
+      </div>
+
+      <PinIllustration
+        className={styles.illustration}
+        digits={pin.filter(Boolean).length}
+        locked={(complete && !mismatch) || (enabled && pin.every((digit) => !digit))}
+      />
     </section>
   )
 }

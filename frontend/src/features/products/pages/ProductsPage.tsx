@@ -4,17 +4,21 @@ import type React from "react"
 import { useState, useRef, useEffect, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { ProductRequestsModal, type ProductRequestRecord } from "../components/ProductRequestsModal"
 import { ImageDropPasteArea } from "@/src/shared/components/ImageDropPasteArea"
+import { SupplierCombobox, type SupplierOption } from "@/src/shared/components/SupplierCombobox"
+import { toast } from "sonner"
 import {
   Plus, Search, MoreHorizontal, Pencil, Trash2, Package,
-  AlertTriangle, UploadCloud, Loader2, AlertCircle, Tag, EyeOff, Eye
-} from "lucide-react"
+  AlertTriangle, UploadCloud, Loader2, AlertCircle, Tag, EyeOff, Eye, ClipboardList
+} from "@/src/shared/components/icons"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { fetchAllPaginated } from "@/src/shared/api/fetchAllPaginated"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import type { Product, Category, UnitType } from "@/src/shared/types"
-import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import styles from "./ProductsPage.module.css"
 
 const API_BASE = API_BASE_URL
@@ -87,7 +91,10 @@ export function ProductsPage() {
   const { accessToken } = useAuthStore()
   const [products, setProducts] = useState<ProductWithRelations[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [suppliers, setSuppliers] = useState<any[]>([])
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierOption | null>(null)
+  const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0)
+  const [sourceProductRequest, setSourceProductRequest] = useState<ProductRequestRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [hasCompletedProductLoad, setHasCompletedProductLoad] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -147,7 +154,7 @@ export function ProductsPage() {
   const barcodeRef = useRef<HTMLInputElement>(null)
   const categoryRef = useRef<HTMLSelectElement>(null)
   const subcategoryRef = useRef<HTMLSelectElement>(null)
-  const supplierRef = useRef<HTMLSelectElement>(null)
+  const supplierRef = useRef<HTMLButtonElement>(null)
   const costRef = useRef<HTMLInputElement>(null)
   const priceRef = useRef<HTMLInputElement>(null)
   const wholesalePriceRef = useRef<HTMLInputElement>(null)
@@ -215,23 +222,29 @@ export function ProductsPage() {
     }
   }, [accessToken])
 
-  const fetchSuppliers = useCallback(async (signal?: AbortSignal) => {
+  const fetchPendingRequestsCount = useCallback(async (signal?: AbortSignal) => {
     if (!accessToken) return
     try {
-      const controller = signal ? null : new AbortController()
-      const items = await fetchAllPaginated<any>(`${API_BASE}/suppliers`, accessToken, signal ?? controller!.signal)
-      if (!signal?.aborted) setSuppliers(items)
-    } catch (err) {
-      if (!signal?.aborted) console.error("Error al cargar proveedores", err)
+      const res = await fetch(`${API_BASE}/product-requests?status=PENDING&limit=1`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal,
+      })
+      if (!res.ok) return
+      const data = await res.json()
+      if (!signal?.aborted) {
+        setPendingRequestsCount(Number(data?.counts?.pending ?? 0))
+      }
+    } catch {
+      // Ignore abort or background badge fetch errors
     }
   }, [accessToken])
 
   useEffect(() => {
     const controller = new AbortController()
     void fetchCategories(controller.signal)
-    void fetchSuppliers(controller.signal)
+    void fetchPendingRequestsCount(controller.signal)
     return () => controller.abort()
-  }, [fetchCategories, fetchSuppliers])
+  }, [fetchCategories, fetchPendingRequestsCount])
 
   useEffect(() => {
     const normalizedSearch = searchQuery.trim()
@@ -372,6 +385,8 @@ export function ProductsPage() {
     })
     setPublicMargin("")
     setWholesaleMargin("")
+    setSelectedSupplier(null)
+    setSourceProductRequest(null)
     setEditingProduct(null)
     setSubmitError(null)
     setFieldErrors({})
@@ -396,6 +411,13 @@ export function ProductsPage() {
     setWholesaleMargin(cost > 0 ? (((wholesale / cost) - 1) * 100).toFixed(2) : "")
 
     setEditingProduct(product)
+    setSelectedSupplier(
+      product.supplier
+        ? { id: product.supplier.id, name: product.supplier.name }
+        : product.supplierId
+          ? { id: product.supplierId, name: "" }
+          : null,
+    )
     setFormData({
       name: product.name,
       barcode: product.barcode || "",
@@ -567,6 +589,22 @@ export function ProductsPage() {
         }
         const created: ProductWithRelations = await res.json()
         setProducts((prev) => [created, ...prev])
+        if (sourceProductRequest) {
+          const reqToClose = sourceProductRequest
+          try {
+            const patchRes = await fetch(`${API_BASE}/product-requests/${reqToClose.id}`, {
+              method: "PATCH",
+              headers: authHeaders,
+              body: JSON.stringify({ status: "PURCHASED" }),
+            })
+            if (patchRes.ok) {
+              toast.success(`Solicitud "${reqToClose.name}" marcada como comprada`)
+              void fetchPendingRequestsCount()
+            }
+          } catch {
+            // Non-blocking follow-up update
+          }
+        }
       }
       setIsDialogOpen(false)
       resetForm()
@@ -659,10 +697,10 @@ export function ProductsPage() {
   }, [openDropdown, focusedDetails])
 
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Productos" />
 
-      <div className={styles.container}>
+      <div className={dataTableStyles.container}>
         <div className={`${styles.actionsBar} ${dataTableStyles.fixedRegion}`}>
           <div className={styles.searchWrapper}>
             {hasCompletedProductLoad && (loading || isSearchPending)
@@ -675,14 +713,43 @@ export function ProductsPage() {
               className={styles.searchInput}
             />
           </div>
-          <button className={styles.newButton} onClick={() => { resetForm(); setIsDialogOpen(true) }}>
-            <Plus size={16} /> Nuevo producto
-          </button>
+          <div className={styles.actionsBarButtons}>
+            <button
+              type="button"
+              className={styles.requestsButton}
+              onClick={() => setIsRequestsModalOpen(true)}
+            >
+              <ClipboardList size={16} />
+              Solicitados
+              {pendingRequestsCount > 0 && (
+                <span className={styles.requestsBadge}>{pendingRequestsCount}</span>
+              )}
+            </button>
+            <button className={styles.newButton} onClick={() => { resetForm(); setIsDialogOpen(true) }}>
+              <Plus size={16} /> Nuevo producto
+            </button>
+          </div>
         </div>
 
-        <div className={`${styles.tableCard} ${styles.productsCard} ${dataTableStyles.flexColumn}`}>
-          <div className={dataTableStyles.viewport} aria-busy={loading || isSearchPending}>
-            <table className={`${styles.table} ${styles.productsTable} ${dataTableStyles.naturalRows} ${dataTableStyles.compactCells}`}>
+        <DataTableCard
+          loading={loading || isSearchPending}
+          scrollResetKey={currentPage}
+          ariaLabel="Listado de productos"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={currentPage}
+              totalPages={totalPages}
+              totalItems={total}
+              pageSize={PRODUCTS_PAGE_SIZE}
+              itemLabel="productos"
+              loading={loading || isSearchPending}
+              disabled={loading || isSearchPending}
+              onPageChange={setCurrentPage}
+            />
+          }
+        >
+          <table className={`${styles.table} ${styles.productsTable} ${dataTableStyles.naturalRows} ${dataTableStyles.compactCells}`}>
               <thead className={styles.tableHeader}>
                 <tr>
                   <th className={styles.tableHeaderCell}>Producto</th>
@@ -696,7 +763,9 @@ export function ProductsPage() {
                   <th className={`${styles.tableHeaderCell} ${styles.tableHeaderCellRight}`}>Acciones</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody
+                className={(loading || isSearchPending) && products.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              >
                 {(loading || isSearchPending) && products.length === 0 ? (
                   <tr>
                     <td colSpan={9}>
@@ -752,7 +821,7 @@ export function ProductsPage() {
                         <div className={styles.productCell}>
                           <div className={styles.productImageWrapper}>
                             {product.imageUrl
-                              ? <img src={product.imageUrl} alt={product.name} className={styles.productImage} />
+                              ? <img src={product.imageUrl} alt={product.name} className={styles.productImage} loading="lazy" decoding="async" />
                               : <div className={styles.productImagePlaceholder}><Package size={22} /></div>
                             }
                             {isLowStock(product) && (
@@ -876,31 +945,22 @@ export function ProductsPage() {
                 )}
               </tbody>
             </table>
-          </div>
-          {total > PRODUCTS_PAGE_SIZE && (
-            <div className={`${styles.pagination} ${dataTableStyles.fixedRegion}`}>
-              <button
-                className={styles.pageBtn}
-                disabled={loading || isSearchPending || currentPage === 1}
-                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              >
-                ← Anterior
-              </button>
-              <span className={styles.pageInfo} role="status" aria-live="polite">
-                {(loading || isSearchPending) && <Loader2 size={14} className={styles.spinner} aria-hidden="true" />}
-                Página {currentPage} de {totalPages} · {total} productos
-                {(loading || isSearchPending) && " · Actualizando…"}
-              </span>
-              <button
-                className={styles.pageBtn}
-                disabled={loading || isSearchPending || currentPage >= totalPages}
-                onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              >
-                Siguiente →
-              </button>
-            </div>
-          )}
-        </div>
+        </DataTableCard>
+        <ProductRequestsModal
+          open={isRequestsModalOpen}
+          onClose={() => {
+            setIsRequestsModalOpen(false)
+            void fetchPendingRequestsCount()
+          }}
+          onCountsChange={setPendingRequestsCount}
+          onCreateProductFromRequest={(request) => {
+            setIsRequestsModalOpen(false)
+            resetForm()
+            setSourceProductRequest(request)
+            setFormData((prev) => ({ ...prev, name: request.name }))
+            setIsDialogOpen(true)
+          }}
+        />
         {focusedDetails && focusedProduct && createPortal(
             <div
               id={`product-details-${focusedProduct.id}`}
@@ -1040,12 +1100,17 @@ export function ProductsPage() {
 
                     <div className={`${styles.formGroup} ${styles.productCompactGroup}`}>
                       <label className={styles.label}>Proveedor</label>
-                      <select ref={supplierRef} className={styles.select} value={formData.supplierId}
-                        onChange={(e) => setFormData({ ...formData, supplierId: e.target.value })}
-                        onKeyDown={(e) => handleEnterKey(e, costRef)}>
-                        <option value="">Ninguno (opcional)</option>
-                        {suppliers.map((sup: any) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}
-                      </select>
+                      <SupplierCombobox
+                        value={selectedSupplier}
+                        onChange={(supplier) => {
+                          setSelectedSupplier(supplier)
+                          setFormData((prev) => ({ ...prev, supplierId: supplier?.id ?? "" }))
+                        }}
+                        emptyOptionLabel="Ninguno (opcional)"
+                        placeholder="Ninguno (opcional)"
+                        triggerRef={supplierRef}
+                        showChevron
+                      />
                     </div>
                   </section>
 

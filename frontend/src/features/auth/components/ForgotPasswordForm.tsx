@@ -3,7 +3,7 @@
 import type React from "react"
 import { useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
+import { ArrowLeft, Loader2, CheckCircle2, AlertCircle } from "@/src/shared/components/icons"
 import { useForgotPassword } from "../hooks/useForgotPassword"
 import styles from "./auth.module.css"
 import pageStyles from "../pages/ForgotPassword.module.css"

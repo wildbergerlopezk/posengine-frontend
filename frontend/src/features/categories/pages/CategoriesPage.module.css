@@ -440,3 +440,13 @@
   .container { padding-block: 0.625rem; }
   .categoryList { padding-block: 0.5rem; }
 }
+
+@media (max-height: 760px) {
+  .page > :global(header) {
+    flex: 0 0 52px;
+  }
+  .container {
+    padding: 0.6rem 0.9rem;
+    gap: 0.55rem;
+  }
+}

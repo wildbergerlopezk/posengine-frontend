@@ -54,10 +54,14 @@
 }
 
 .supplierName {
-  font-size: 0.8rem;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.84rem;
   font-weight: 500;
   color: var(--color-foreground);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .cellStack {
@@ -67,12 +71,16 @@
 }
 
 .metaMuted {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.8rem;
   color: var(--color-muted-foreground);
 }
 
 .mono {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8rem;
 }
 
@@ -132,9 +140,19 @@
   font-weight: 700;
 }
 
+.suppliersTable {
+  width: 100%;
+  min-width: 820px;
+  table-layout: fixed;
+}
+
 .suppliersTable td {
   padding-top: 0.35rem !important;
   padding-bottom: 0.35rem !important;
+}
+
+.actionButtonsEnd {
+  justify-content: flex-end;
 }
 
 .headerCellOverride {
@@ -143,7 +161,7 @@
 }
 
 .rucChip {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   background-color: var(--color-muted);

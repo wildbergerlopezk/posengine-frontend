@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { AlertTriangle, X } from "lucide-react"
+import { AlertTriangle, X } from "@/src/shared/components/icons"
 import styles from "./ZeroCostWarningModal.module.css"
 
 interface ZeroCostWarningModalProps {

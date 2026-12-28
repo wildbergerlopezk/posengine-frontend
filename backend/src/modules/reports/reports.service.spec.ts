@@ -1,6 +1,12 @@
 jest.mock('../../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }))
+jest.mock('../../generated/prisma/client', () => ({
+  Prisma: {
+    sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
+    empty: { strings: [''], values: [] },
+  },
+}))
 
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { ReportsService } from './reports.service'
@@ -138,5 +144,109 @@ describe('ReportsService SQL aggregation and CSV export', () => {
       dateTo: '2026-12-31',
     })
     expect(csv).toContain('CASH:80+TRANSFER:100')
+  })
+
+  it('returns topSelling and leastSelling product performance metrics', async () => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ distinctProductsSold: 2, totalUnitsSold: 15, totalRevenue: 450_000 }])
+      .mockResolvedValueOnce([
+        {
+          productId: 'p1',
+          productName: 'Aceite 20W50',
+          sku: 'SKU-1',
+          imageUrl: null,
+          categoryName: 'Lubricantes',
+          stock: 10,
+          unitType: 'UNIT',
+          unitsSold: 12,
+          revenue: 360_000,
+          costTotal: 240_000,
+          lastSoldAt: '2026-12-20T12:00:00.000Z',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          productId: 'p2',
+          productName: 'Filtro Viejo',
+          sku: 'SKU-2',
+          imageUrl: null,
+          categoryName: 'Filtros',
+          stock: 8,
+          unitType: 'UNIT',
+          unitsSold: 0,
+          revenue: 0,
+          costTotal: 0,
+          lastSoldAt: null,
+        },
+      ])
+
+    const result = await service.getProductPerformance('t1', {
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-31',
+      sortBy: 'units',
+      includeZeroSales: true,
+      limit: 10,
+    })
+
+    expect(result.summary).toEqual({
+      distinctProductsSold: 2,
+      totalUnitsSold: 15,
+      totalRevenue: 450_000,
+    })
+    expect(result.topSelling[0]).toMatchObject({
+      productId: 'p1',
+      grossProfit: 120_000,
+      marginPercent: 33.33,
+    })
+    expect(result.leastSelling[0]).toMatchObject({
+      productId: 'p2',
+      unitsSold: 0,
+      lastSoldAt: null,
+    })
+  })
+
+  it('computes stagnant stock summary and paginated items', async () => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce([
+        { totalProducts: 1, totalUnits: 20, totalImmobilizedCapital: 1_000_000 },
+      ])
+      .mockResolvedValueOnce([
+        {
+          productId: 'p-stag',
+          productName: 'Casco XL',
+          sku: 'SKU-9',
+          barcode: '78400001',
+          imageUrl: null,
+          categoryName: 'Accesorios',
+          stock: 20,
+          unitType: 'UNIT',
+          cost: 50_000,
+          price: 80_000,
+          immobilizedCapital: 1_000_000,
+          unitsSoldInPeriod: 0,
+          lastSoldAt: '2026-10-01T10:00:00.000Z',
+          daysWithoutSale: 86,
+        },
+      ])
+
+    const result = await service.getStagnantStock('t1', {
+      days: 30,
+      maxUnitsSold: 0,
+      page: 1,
+      limit: 20,
+      search: 'casco',
+    })
+
+    expect(result.total).toBe(1)
+    expect(result.summary).toEqual({
+      totalProducts: 1,
+      totalUnits: 20,
+      totalImmobilizedCapital: 1_000_000,
+    })
+    expect(result.items[0]).toMatchObject({
+      productId: 'p-stag',
+      daysWithoutSale: 86,
+      immobilizedCapital: 1_000_000,
+    })
   })
 })

@@ -31,15 +31,55 @@ export class ProductCatalogService {
       }),
     }
 
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] = [
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]
+    const include = {
+      category: { select: { id: true, name: true } },
+      subcategory: { select: { id: true, name: true } },
+      supplier: { select: { id: true, name: true } },
+    }
+    const useDeferredJoin =
+      skip >= 100 &&
+      !search &&
+      !categoryId &&
+      !subcategoryId &&
+      !lowStockFilter &&
+      !normalStockFilter
+
+    if (useDeferredJoin) {
+      const [idRows, total] = await Promise.all([
+        this.prisma.product.findMany({
+          where,
+          select: { id: true },
+          orderBy,
+          take: limit,
+          skip,
+        }),
+        this.prisma.product.count({ where }),
+      ])
+
+      if (idRows.length === 0) {
+        return { items: [], total, page, limit }
+      }
+
+      const ids = idRows.map((row) => row.id)
+      const fetched = await this.prisma.product.findMany({
+        where: { tenantId, id: { in: ids } },
+        include,
+      })
+      const orderIndex = new Map(ids.map((id, idx) => [id, idx]))
+      fetched.sort((a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0))
+
+      return { items: fetched, total, page, limit }
+    }
+
     const [items, total] = await Promise.all([
       this.prisma.product.findMany({
         where,
-        include: {
-          category: { select: { id: true, name: true } },
-          subcategory: { select: { id: true, name: true } },
-          supplier: { select: { id: true, name: true } },
-        },
-        orderBy: { createdAt: 'desc' },
+        include,
+        orderBy,
         take: limit,
         skip,
       }),
@@ -72,13 +112,14 @@ export class ProductCatalogService {
         description: true,
         barcode: true,
         sku: true,
+        imageUrl: true,
         price: true,
         wholesalePrice: true,
         cost: true,
         stock: true,
         unitType: true,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     })
 

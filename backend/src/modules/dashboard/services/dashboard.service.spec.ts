@@ -14,6 +14,7 @@ describe('DashboardService operational metrics', () => {
     $queryRaw: jest.fn(),
     customer: { aggregate: jest.fn() },
     sale: { findMany: jest.fn() },
+    productRequest: { count: jest.fn() },
   }
   const cashSessionService = { getCurrentSummary: jest.fn() }
   let service: DashboardService
@@ -26,9 +27,16 @@ describe('DashboardService operational metrics', () => {
         todayBilling: 1_500_000,
         todaySalesCount: 2,
         todayCreditBalance: 800_000,
+        yesterdayBilling: 950_000,
+        yesterdaySalesCount: 3,
         monthBilling: 4_250_000,
+        monthSalesCount: 11,
         todayReturns: 50_000,
         monthReturns: 150_000,
+        dailySales: [
+          { date: '2026-11-11', total: 950_000, salesCount: 3 },
+          { date: '2026-11-12', total: 1_500_000, salesCount: 2 },
+        ],
       }])
       .mockResolvedValueOnce([
         { method: PaymentMethod.CASH, amount: 800_000 },
@@ -36,11 +44,24 @@ describe('DashboardService operational metrics', () => {
         { method: PaymentMethod.CREDIT, amount: 50_000 },
       ])
       .mockResolvedValueOnce([{
+        monthEstimatedCost: 2_870_000,
+        monthPurchasesTotal: 2_100_000,
+        monthPurchasesCount: 4,
+        payablesBalance: 1_250_000,
+        payablesCount: 2,
+        topProducts: [
+          { id: 'product-2', name: 'Yerba 1kg', unitType: 'UNIT', unitsSold: 18, revenue: 540_000 },
+        ],
+      }])
+      .mockResolvedValueOnce([{
         lowStockCount: 12,
         outOfStockCount: 2,
+        stagnantCount: 7,
+        stagnantCapital: 3_500_000,
         items: [{ id: 'product-1', name: 'Producto', stock: 0, stockMinimum: 3, unitType: 'KG' }],
       }])
     prisma.customer.aggregate.mockResolvedValue({ _count: { id: 3 }, _sum: { currentDebt: 8_750_000 } })
+    prisma.productRequest.count.mockResolvedValue(5)
     prisma.sale.findMany.mockResolvedValue([{
       id: 'sale-1',
       total: 500_000,
@@ -64,8 +85,13 @@ describe('DashboardService operational metrics', () => {
       timezone: 'America/Asuncion',
       billing: {
         today: 1_500_000, todayReturns: 50_000, netToday: 1_450_000,
-        todaySalesCount: 2, creditBalanceToday: 800_000,
+        todaySalesCount: 2, todayAverageTicket: 725_000, creditBalanceToday: 800_000,
+        yesterday: 950_000, yesterdaySalesCount: 3,
         month: 4_250_000, monthReturns: 150_000, netMonth: 4_100_000,
+        monthSalesCount: 11,
+        monthEstimatedCost: 2_870_000,
+        monthEstimatedProfit: 1_230_000,
+        monthMarginPercent: 30,
       },
       collections: {
         today: 1_050_000,
@@ -75,8 +101,23 @@ describe('DashboardService operational metrics', () => {
       },
       cash: { status: 'OPEN', expectedAmount: 2_800_000, reconciliationPending: false },
       receivables: { balance: 8_750_000, customersCount: 3 },
-      stock: { lowStockCount: 12, outOfStockCount: 2 },
+      purchases: { monthTotal: 2_100_000, monthCount: 4 },
+      payables: { balance: 1_250_000, debtsCount: 2 },
+      stock: {
+        lowStockCount: 12,
+        outOfStockCount: 2,
+        stagnantCount: 7,
+        stagnantCapital: 3_500_000,
+        stagnantDaysThreshold: 30,
+        pendingRequestsCount: 5,
+      },
+      topProducts: [
+        { id: 'product-2', name: 'Yerba 1kg', unitType: 'UNIT', unitsSold: 18, revenue: 540_000 },
+      ],
     })
+    expect(result.dailySales).toHaveLength(7)
+    expect(result.dailySales[6]).toEqual({ date: '2026-11-12', total: 1_500_000, salesCount: 2 })
+    expect(result.dailySales[5]).toEqual({ date: '2026-11-11', total: 950_000, salesCount: 3 })
     expect(result.recentSales[0]).toMatchObject({
       customerName: 'Consumidor Final',
       paymentType: 'CASH',

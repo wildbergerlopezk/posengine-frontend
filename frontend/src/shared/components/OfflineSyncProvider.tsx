@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { WifiOff, TriangleAlert, X } from "lucide-react"
+import { WifiOff, TriangleAlert, X } from "@/src/shared/components/icons"
 import { API_BASE_URL } from "@/src/shared/config/api"
 
 function isLocalDesktopBackend(): boolean {

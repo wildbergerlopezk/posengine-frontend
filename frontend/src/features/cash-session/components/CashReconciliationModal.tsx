@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, RefreshCw, X } from '@/src/shared/components/icons'
 import { ConfirmDialog } from '@/src/shared/components/ConfirmDialog'
 import type { ReconciliationMethod, ReconciliationPayment, ReconciliationResponse } from '../hooks/useCashSession'
 import styles from './CashReconciliationModal.module.css'

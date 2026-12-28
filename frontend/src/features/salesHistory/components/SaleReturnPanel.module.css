@@ -56,12 +56,12 @@
 .table th:nth-child(6) { width: 25%; }
 .productName { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .productPrice { color: var(--color-muted-foreground); font-size: 0.66rem; }
-.numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numeric { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
 .control { min-height: 2.1rem; padding: 0.35rem 0.4rem; font-size: 0.74rem; }
 .reasonField { display: grid; gap: 0.3rem; }
 .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.65rem 0.75rem; border: 1px solid var(--color-border); border-radius: 0.6rem; background: var(--color-muted); color: var(--color-muted-foreground); font-size: 0.7rem; }
 .summary > div { display: grid; min-width: 0; gap: 0.25rem; }
-.summary strong { color: var(--color-foreground); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.summary strong { color: var(--color-foreground); font-family: var(--font-mono); font-size: 0.82rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .summaryTotal { color: var(--color-primary) !important; font-size: 0.84rem; }
 .error, .notice { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.6rem 0.7rem; border-radius: 0.5rem; font-size: 0.76rem; line-height: 1.4; }
 .error { background: color-mix(in srgb, var(--color-destructive) 12%, transparent); color: var(--color-destructive); }

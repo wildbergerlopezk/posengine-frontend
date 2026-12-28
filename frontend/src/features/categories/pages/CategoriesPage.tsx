@@ -14,7 +14,7 @@ import {
   Plus,
   Search,
   Trash2,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { Header } from "@/src/shared/components/Header"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"

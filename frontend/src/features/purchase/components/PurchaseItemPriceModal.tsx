@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react"
-import { X, DollarSign, Percent, Package, ArrowRight } from "lucide-react"
+import { X, DollarSign, Percent, Package, ArrowRight } from "@/src/shared/components/icons"
 import styles from "./PurchaseItemPriceModal.module.css"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 

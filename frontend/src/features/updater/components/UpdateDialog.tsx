@@ -10,7 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   X,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { useDialogFocus } from "@/src/shared/hooks/useDialogFocus"
 import { useUpdaterStore } from "../store/updater.store"
 import { formatBytes, formatUpdateDate } from "../utils/updater.utils"

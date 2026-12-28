@@ -55,6 +55,10 @@ import { AuthSessionCacheModule } from './common/auth/auth-session-cache.module'
     ServeStaticModule.forRoot({
       rootPath: process.env.POSENGINE_UPLOADS_DIR || join(process.cwd(), 'uploads'),
       serveRoot: '/uploads',
+      serveStaticOptions: {
+        maxAge: '365d',
+        immutable: true,
+      },
     }),
     SupplierModule,
     SaleModule,

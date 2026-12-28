@@ -1,10 +1,10 @@
 "use client"
 
 import type React from "react"
-import { Loader2, Package, Eye, CheckCircle2, XCircle } from "lucide-react"
+import { Loader2, Package, Eye, CheckCircle2, XCircle } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
-import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
+import { dataTableStyles } from "@/src/shared/components/DataTable"
 import styles from "../pages/SalesHistoryPage.module.css"
 
 type SaleStatus = "COMPLETED" | "CANCELLED"
@@ -79,29 +79,24 @@ export function SalesHistoryTable({
   onOpenDetail,
 }: SalesHistoryTableProps) {
   return (
-    <div className={dataTableStyles.historyCard}>
-      <div className={styles.tableToolbar}>
-        <span className={styles.tableTitle}>
-          Ventas <span className={styles.tableCount}>{totalItems}</span>
-        </span>
-      </div>
-
-      <div className={dataTableStyles.viewport}>
-        <table className={`${tableStyles.table} ${dataTableStyles.naturalRows} ${dataTableStyles.compactCells} ${styles.historyTable}`}>
-          <thead className={tableStyles.tableHeader}>
-            <tr>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 170 }}>ID Venta</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 150 }}>Fecha</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 120 }}>Tipo de venta</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 180 }}>Cliente</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 70 }}>Items</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 110 }}>Estado</th>
-              <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight} ${styles.headerCellOverride}`} style={{ width: 130 }}>Total</th>
-              <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 60 }} />
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+    <table className={`${tableStyles.table} ${dataTableStyles.compactCells} ${dataTableStyles.densityCompact} ${styles.historyTable}`}>
+      <thead className={tableStyles.tableHeader}>
+        <tr>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 170 }}>ID Venta</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 150 }}>Fecha</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 120 }}>Tipo de venta</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 180 }}>Cliente</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 70 }}>Items</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 110 }}>Estado</th>
+          <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight} ${styles.headerCellOverride}`} style={{ width: 130 }}>Total</th>
+          <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 60 }} />
+        </tr>
+      </thead>
+      <tbody
+        className={loading && sales.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+        aria-busy={loading}
+      >
+        {loading && sales.length === 0 ? (
               <tr>
                 <td colSpan={8}>
                   <div className={tableStyles.emptyState}>
@@ -145,7 +140,16 @@ export function SalesHistoryTable({
                       </span>
                     </td>
                     <td className={tableStyles.tableCell}>
-                      <span style={{ fontSize: "0.825rem" }}>
+                      <span
+                        title={sale.customer?.name || "Consumidor Final"}
+                        style={{
+                          fontSize: "0.825rem",
+                          display: "block",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
                         {sale.customer?.name || "Consumidor Final"}
                       </span>
                     </td>
@@ -174,9 +178,7 @@ export function SalesHistoryTable({
                 )
               })
             )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      </tbody>
+    </table>
   )
 }

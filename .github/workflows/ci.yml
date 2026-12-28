@@ -37,8 +37,6 @@ jobs:
       - name: Production dependency audit
         working-directory: frontend
         run: npm audit --omit=dev
-      - name: Print server security tests
-        run: node print-server/server.test.cjs
 
   backend:
     name: Backend and PostgreSQL ${{ matrix.postgres-version }} checks

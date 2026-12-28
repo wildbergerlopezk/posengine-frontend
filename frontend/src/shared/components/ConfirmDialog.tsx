@@ -1,5 +1,5 @@
 import React, { type ReactNode } from "react"
-import { AlertTriangle, X, Loader2 } from "lucide-react"
+import { AlertTriangle, X, Loader2 } from "@/src/shared/components/icons"
 import styles from "./ConfirmDialog.module.css"
 
 interface Props {

@@ -39,11 +39,6 @@
   .container { gap: 0.5rem; padding-top: 0.625rem; padding-bottom: 0.625rem; }
 }
 
-@media (max-height: 600px) {
-  .page { height: auto; min-height: 100dvh; }
-  .container { flex: 0 0 auto; }
-}
-
 /* ── Error banner close btn ──────────────────────────────────────────────── */
 .bannerClose {
   margin-left: auto;
@@ -128,9 +123,9 @@
 /* ── Search ──────────────────────────────────────────────────────────────── */
 .searchWrapper {
   position: relative;
-  flex: 1;
-  min-width: 260px;
-  max-width: 400px;
+  flex: 1 1 200px;
+  min-width: 200px;
+  max-width: 260px;
 }
 
 .searchIcon {
@@ -294,7 +289,7 @@
 
 /* ── Invoice chip ────────────────────────────────────────────────────────── */
 .invoiceChip {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   background-color: var(--color-muted);
@@ -386,8 +381,11 @@
 
 /* ── Total amount ────────────────────────────────────────────────────────── */
 .totalAmount {
+  font-family: var(--font-mono);
   font-size: 0.925rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   color: var(--color-foreground);
 }
 
@@ -523,7 +521,7 @@
 
 .detailModalSubtitle {
   font-size: 0.8rem;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   color: var(--color-muted-foreground);
   margin: 0.1rem 0 0;
 }
@@ -630,7 +628,7 @@
 }
 
 .receiptInvoiceNumber {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--color-primary);
@@ -750,7 +748,7 @@
 /* ── Code chip (reutilizado desde PurchasePage) ──────────────────────────── */
 .codeChip {
   display: inline-block;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   background-color: var(--color-muted);
   padding: 0.18rem 0.45rem;

@@ -1,11 +1,10 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Building2, Save, Undo, MapPin, Globe, Phone, Mail, FileText, Upload, Calendar, Hash, FileCode, Loader2, CheckCircle } from "lucide-react"
+import { Building2, MapPin, Globe, Phone, Mail, FileText, Upload, Hash, FileCode, Loader2, Lock } from "@/src/shared/components/icons"
 import { toast } from "sonner"
 import { Header } from "@/src/shared/components/Header"
 import { ImageDropPasteArea } from "@/src/shared/components/ImageDropPasteArea"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -19,8 +18,11 @@ import { API_BASE_URL } from "@/src/shared/config/api"
 import styles from "./BusinessConfigPage.module.css"  
 import { QuickPinSettings } from "@/src/features/auth/components/QuickPinSettings"
 
+type ConfigTab = "business" | "security"
+
 export default function BusinessConfigPage() {
   const { accessToken } = useAuthStore()
+  const [activeTab, setActiveTab] = useState<ConfigTab>("security")
   const [companyId, setCompanyId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -212,57 +214,60 @@ export default function BusinessConfigPage() {
 
   if (loading) {
     return (
-      <div className={styles.container} style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "300px" }}>
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        <span style={{ marginLeft: "0.5rem" }}>Cargando configuración...</span>
+      <div className={styles.page}>
+        <Header title="Configuración" />
+        <div className={styles.loadingContainer}>
+          <Loader2 className="w-7 h-7 animate-spin text-primary" />
+          <span>Cargando configuración...</span>
+        </div>
       </div>
     )
   }
 
   return (
     <div className={styles.page}>
-      <Header title="Configuración"/>
+      <Header title="Configuración" />
       <div className={styles.container}>
-      <form onSubmit={handleSave}>
-        <div className={styles.pageHeader}>
-          <div className={styles.headerText}>
-            <h2 className={styles.pageTitle}>Mi Negocio</h2>
-            <p className={styles.pageSubtitle}>
-              Configura los datos fiscales, sucursal principal y facturación de tu comercio.
-            </p>
-          </div>
-          <br />
-          <div className={styles.actions}>
-            <Button type="button" variant="outline" onClick={handleReset} className={`${styles.btn} ${styles.btnOutline}`}>
-              <Undo className="w-4 h-4" />
-              Deshacer
-            </Button>
-            <Button
-              type="submit"
-              disabled={isSaving || saveSuccess}
-              className={`${styles.btn} ${saveSuccess ? styles.btnSuccess : styles.btnPrimary}`}
+        <div className={styles.topBar}>
+          <div className={styles.tabsBar} role="tablist" aria-label="Secciones de configuración">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "security"}
+              className={`${styles.tabBtn} ${activeTab === "security" ? styles.tabBtnActive : ""}`}
+              onClick={() => setActiveTab("security")}
             >
-              {isSaving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Guardando...
-                </>
-              ) : saveSuccess ? (
-                <>
-                  <CheckCircle className="w-4 h-4" />
-                  Cambios Guardados
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4" />
-                  Guardar Cambios
-                </>
-              )}
-            </Button>
+              <Lock size={15} />
+              Inicio de sesión rápido
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "business"}
+              className={`${styles.tabBtn} ${activeTab === "business" ? styles.tabBtnActive : ""}`}
+              onClick={() => setActiveTab("business")}
+            >
+              <Building2 size={15} />
+              Mi Negocio
+            </button>
           </div>
+
+          {activeTab === "business" && (
+            <span className={styles.devBadge}>En Desarrollo</span>
+          )}
         </div>
 
-        <div className={styles.formGrid} style={{ marginTop: "1.5rem" }}>
+        <div className={styles.tabContent}>
+          {activeTab === "business" ? (
+            <div className={styles.devOverlayWrapper}>
+              <form
+                id="business-config-form"
+                onSubmit={handleSave}
+                className={`${styles.form} ${styles.devBlurred}`}
+                aria-hidden="true"
+              >
+                <fieldset disabled className={styles.disabledFieldset}>
+                  <div className={styles.formGrid}>
           {/* Left Column: General Info & Location */}
           <div className={styles.leftColumn}>
             {/* Section: Información General */}
@@ -428,73 +433,43 @@ export default function BusinessConfigPage() {
             </Card>
           </div>
 
-          {/* Right Column: Logo, Plan and economicActivity/Facturación */}
+          {/* Right Column: Logo and economicActivity/Facturación */}
           <div className={styles.rightColumn}>
-            {/* Top Sub-Grid: Logo and Plan */}
-            <div className={styles.topSubGrid}>
-              {/* Logo Card */}
-              <Card className={styles.card}>
-                <CardHeader className={styles.cardHeader}>
-                  <CardTitle className={styles.cardTitle}>Logo del Negocio</CardTitle>
-                  <CardDescription className={styles.cardDescription}>Aparecerá en los recibos.</CardDescription>
-                </CardHeader>
-                <CardContent className={styles.cardContent}>
-                  <ImageDropPasteArea className={styles.logoWrapper} onImage={handleLogoUpload} disabled={uploadingLogo}>
-                    <div className={styles.logoBox}>
-                      {uploadingLogo ? (
-                        <div className={styles.uploadPlaceholder}>
-                          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                          <span>Subiendo...</span>
-                        </div>
-                      ) : logoPreview ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={logoPreview} alt="Logo preview" className={styles.logoImage} />
-                      ) : (
-                        <div className={styles.uploadPlaceholder}>
-                          <Building2 className="w-12 h-12 text-primary" style={{ color: "var(--primary)", opacity: 0.8 }} />
-                          <span>Subir Logo</span>
-                        </div>
-                      )}
-                      <label className={styles.uploadOverlay} style={{ pointerEvents: uploadingLogo ? "none" : "auto" }}>
-                        <Upload className="w-4 h-4" />
-                        {uploadingLogo ? "Subiendo..." : "Cambiar"}
-                        <input type="file" accept="image/png, image/jpeg, image/webp" className={styles.fileInput} disabled={uploadingLogo} />
-                      </label>
-                    </div>
-                    <p className={styles.logoHint}>
-                      Formatos: JPG, PNG o WebP. Máximo 5 MB. Arrastrá una imagen o pegala aquí con Ctrl+V.
-                    </p>
-                  </ImageDropPasteArea>
-                </CardContent>
-              </Card>
-
-              {/* Plan Card */}
-              <Card className={styles.card} style={{ position: "relative" }}>
-                <CardHeader className={styles.cardHeader} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <CardTitle className={styles.cardTitle}>Estado de Plan</CardTitle>
-                  <span className="text-[10px] bg-yellow-600/20 text-yellow-500 font-bold px-2 py-0.5 rounded">En Desarrollo</span>
-                </CardHeader>
-                <CardContent className={styles.cardContent}>
-                  <div className={styles.planDetailsList} style={{ filter: "blur(1px)", opacity: 0.6 }}>
-                    <div className={styles.planDetailItem}>
-                      <span className={styles.planDetailLabel}>Plan Actual:</span>
-                      <span className={styles.planBadge}>********</span>
-                    </div>
-                    <div className={styles.planDetailItem}>
-                      <span className={styles.planDetailLabel}>Vence:</span>
-                      <span className={styles.planDetailVal}>** ***, ****</span>
-                    </div>
-                    <div className={styles.planDetailItem}>
-                      <span className={styles.planDetailLabel}>Productos:</span>
-                      <span className={styles.planDetailVal}>*********</span>
-                    </div>
+            {/* Logo Card */}
+            <Card className={styles.card}>
+              <CardHeader className={styles.cardHeader}>
+                <CardTitle className={styles.cardTitle}>Logo del Negocio</CardTitle>
+                <CardDescription className={styles.cardDescription}>Aparecerá en los recibos.</CardDescription>
+              </CardHeader>
+              <CardContent className={styles.cardContent}>
+                <ImageDropPasteArea className={styles.logoWrapper} onImage={handleLogoUpload} disabled={uploadingLogo}>
+                  <div className={styles.logoBox}>
+                    {uploadingLogo ? (
+                      <div className={styles.uploadPlaceholder}>
+                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                        <span>Subiendo...</span>
+                      </div>
+                    ) : logoPreview ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={logoPreview} alt="Logo preview" className={styles.logoImage} />
+                    ) : (
+                      <div className={styles.uploadPlaceholder}>
+                        <Building2 className="w-10 h-10 text-primary" style={{ color: "var(--primary)", opacity: 0.8 }} />
+                        <span>Subir Logo</span>
+                      </div>
+                    )}
+                    <label className={styles.uploadOverlay} style={{ pointerEvents: uploadingLogo ? "none" : "auto" }}>
+                      <Upload className="w-4 h-4" />
+                      {uploadingLogo ? "Subiendo..." : "Cambiar"}
+                      <input type="file" accept="image/png, image/jpeg, image/webp" className={styles.fileInput} disabled={uploadingLogo} />
+                    </label>
                   </div>
-                  <Button type="button" variant="outline" className="w-full mt-6" disabled style={{ opacity: 0.5 }}>
-                    Próximamente
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
+                  <p className={styles.logoHint}>
+                    Formatos: JPG, PNG o WebP. Máximo 5 MB. Arrastrá una imagen o pegala aquí con Ctrl+V.
+                  </p>
+                </ImageDropPasteArea>
+              </CardContent>
+            </Card>
 
             {/* Section: Actividad Económica y Facturación */}
             <Card className={styles.card}>
@@ -560,9 +535,25 @@ export default function BusinessConfigPage() {
               </CardContent>
             </Card>
           </div>
+                  </div>
+                </fieldset>
+              </form>
+              <div className={styles.devOverlay}>
+                <div className={styles.devNoticeCard}>
+                  <span className={styles.devBadge}>En Desarrollo</span>
+                  <h3 className={styles.devNoticeTitle}>Configuración de Mi Negocio</h3>
+                  <p className={styles.devNoticeText}>
+                    Esta sección se encuentra en desarrollo y estará disponible próximamente.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.securityPanel}>
+              <QuickPinSettings />
+            </div>
+          )}
         </div>
-      </form>
-      <QuickPinSettings />
       </div>
     </div>
   )

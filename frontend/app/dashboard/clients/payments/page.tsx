@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
 import {
   Coins, Search, User, CreditCard, Calendar, Check,
-  AlertCircle, Loader2, DollarSign, FileText, ArrowRight, ChevronLeft, ChevronRight
-} from "lucide-react"
+  AlertCircle, Loader2, DollarSign, FileText, ArrowRight
+} from "@/src/shared/components/icons"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { API_BASE_URL } from "@/src/shared/config/api"
@@ -310,22 +311,25 @@ export default function ClientsPaymentsPage() {
                   ))}
                 </select>
               </div>
-              <div className={styles.customerPagination}>
-                <span>
-                  {loadingCustomers ? "Buscando clientes…" : `${customerTotal} cliente${customerTotal === 1 ? "" : "s"} con deuda`}
-                </span>
-                {customerTotalPages > 1 && (
-                  <div className={styles.customerPaginationControls}>
-                    <button type="button" onClick={() => setCustomerPage((current) => Math.max(1, current - 1))} disabled={customerPage === 1 || loadingCustomers} aria-label="Página anterior">
-                      <ChevronLeft size={15} />
-                    </button>
-                    <span>{customerPage}/{customerTotalPages}</span>
-                    <button type="button" onClick={() => setCustomerPage((current) => Math.min(customerTotalPages, current + 1))} disabled={customerPage === customerTotalPages || loadingCustomers} aria-label="Página siguiente">
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                )}
-              </div>
+              {customerTotalPages > 1 ? (
+                <Pagination
+                  page={customerPage}
+                  totalPages={customerTotalPages}
+                  totalItems={customerTotal}
+                  pageSize={CUSTOMER_PAGE_SIZE}
+                  itemLabel="clientes con deuda"
+                  compact
+                  loading={loadingCustomers}
+                  disabled={loadingCustomers}
+                  onPageChange={setCustomerPage}
+                />
+              ) : (
+                <div className={styles.customerPagination}>
+                  <span>
+                    {loadingCustomers ? "Buscando clientes…" : `${customerTotal} cliente${customerTotal === 1 ? "" : "s"} con deuda`}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Campo Monto */}

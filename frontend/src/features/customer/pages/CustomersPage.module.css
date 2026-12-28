@@ -1,12 +1,28 @@
 /* CustomersPage.module.css */
 
-.page { min-height: 100vh; min-height: 100dvh; min-width: 0; }
-
-.container {
-  padding: 1.5rem;
+.page {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.page > :global(header) {
+  flex: 0 0 64px;
+}
+
+.container {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.875rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -23,77 +39,10 @@
 }
 .bannerClose:hover { opacity: 1; }
 
-/* ── Stats ───────────────────────────────────────────────────────────────── */
-.statsRow {
-  display: flex;
-  gap: 0.875rem;
-  flex-wrap: wrap;
-}
-
-.statChip {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-  background-color: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 0.875rem;
-  min-width: 180px;
-  flex: 1;
-  max-width: 280px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.statChip:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-.statIcon {
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 0.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.statIconBlue {
-  background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  color: var(--color-primary);
-}
-
-.statIconGreen {
-  background-color: color-mix(in srgb, #22c55e 12%, transparent);
-  color: #16a34a;
-}
-
-.statInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.statChipLabel {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-muted-foreground);
-}
-
-.statChipValue {
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: var(--color-foreground);
-  line-height: 1;
-}
-
 /* ── Filters ─────────────────────────────────────────────────────────────── */
 .filtersBar {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.875rem;
   flex-wrap: wrap;
@@ -219,10 +168,19 @@
 /* ── Table Toolbar ───────────────────────────────────────────────────────── */
 .tableToolbar {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 0.875rem 1rem;
+  padding: 0.65rem 1rem;
   border-bottom: 1px solid var(--color-border);
+}
+
+.customersTableCard {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .customersTable {
@@ -232,11 +190,34 @@
 }
 
 .customersTableScroll {
-  border-radius: 0 0 0.75rem 0.75rem;
-  background: var(--color-muted);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-radius: 0;
+  background: var(--color-card);
 }
 
-:where(.customersTableScroll .customersTable tbody tr) { background: var(--color-card); }
+.customersTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-muted);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+
+.tableBodyLoading {
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+
+:where(.customersTableScroll .customersTable tbody tr) {
+  background: var(--color-card);
+  height: 2.35rem;
+}
 
 .customersTable th {
   padding-left: 0.5rem !important;
@@ -330,7 +311,7 @@
 
 .docNumber {
   font-size: 0.8rem;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-weight: 600;
   display: block;
   overflow: hidden;
@@ -360,7 +341,7 @@
 
 .creditWrapper {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .creditStack {
@@ -401,12 +382,14 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
   border-radius: 9999px;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
 }
 .creditOn  { background-color: color-mix(in srgb, #22c55e 12%, transparent); color: #16a34a; border: 1px solid color-mix(in srgb, #22c55e 20%, transparent); }
 .creditOff { background-color: color-mix(in srgb, #ef4444 12%, transparent); color: #dc2626; border: 1px solid color-mix(in srgb, #ef4444 20%, transparent); }
@@ -483,6 +466,7 @@
 }
 
 .formModalTitle {
+  font-family: var(--font-display);
   font-size: 1rem; font-weight: 700; color: var(--color-foreground);
   display: flex; align-items: center; gap: 0.5rem;
 }
@@ -585,8 +569,7 @@
 }
 
 @media (max-width: 1200px) {
-  .container { padding: 1rem; gap: 1rem; }
-  .statChip { min-width: 150px; padding: 0.75rem 0.875rem; gap: 0.75rem; }
+  .container { padding: 0.75rem 1rem; gap: 0.75rem; }
 }
 
 @media (max-height: 700px) {
@@ -609,7 +592,6 @@
 @media (max-width: 640px) {
   .container { padding: 0.75rem; }
   .searchWrapper { min-width: min(100%, 240px); }
-  .statChip { flex: 1 1 calc(50% - 0.5rem); max-width: none; }
   .formModal { max-height: calc(100dvh - 2rem); }
   .formModalBody { padding-left: 0.875rem; padding-right: 0.875rem; }
 }

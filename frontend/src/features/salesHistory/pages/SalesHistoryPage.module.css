@@ -129,9 +129,9 @@
 
 .searchWrapper {
   position: relative;
-  flex: 1;
-  min-width: 260px;
-  max-width: 400px;
+  flex: 1 1 220px;
+  min-width: 220px;
+  max-width: 300px;
 }
 
 .searchIcon {
@@ -266,7 +266,7 @@
 
 /* ── Table cells ─────────────────────────────────────────────────────────── */
 .saleIdChip {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 600;
   background: var(--color-muted);
@@ -307,8 +307,11 @@
 }
 
 .totalAmount {
+  font-family: var(--font-mono);
   font-size: 0.925rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   color: var(--color-foreground);
 }
 
@@ -405,7 +408,7 @@
 
 .detailModalSubtitle {
   font-size: 0.78rem;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   color: var(--color-muted-foreground);
   margin: 0.1rem 0 0;
 }
@@ -451,7 +454,7 @@
 .receiptItemsTable tbody td { overflow: hidden; padding: 0.5rem; text-overflow: ellipsis; }
 .productNameCell > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .productNameCell small { display: block; margin-top: 0.12rem; }
-.numericCell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numericCell { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
 
 /* ── Receipt header ──────────────────────────────────────────────────────── */
 .receiptHeader {
@@ -497,7 +500,7 @@
 }
 
 .receiptIdValue {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--color-muted-foreground);
 }
@@ -592,7 +595,7 @@
 
 .codeChip {
   display: inline-block;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   background: var(--color-muted);
   padding: 0.18rem 0.45rem;

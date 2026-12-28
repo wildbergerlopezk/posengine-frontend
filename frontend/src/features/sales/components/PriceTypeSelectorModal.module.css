@@ -167,7 +167,7 @@
   padding: 0.15rem 0.4rem;
   font-size: 0.7rem;
   font-weight: 700;
-  font-family: monospace;
+  font-family: var(--font-mono);
   margin-right: 0.3rem;
   color: var(--color-foreground);
 }

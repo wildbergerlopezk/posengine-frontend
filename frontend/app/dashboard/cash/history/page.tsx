@@ -11,8 +11,9 @@ import {
   Lock,
   Unlock,
   AlertCircle,
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import { Header } from "@/src/shared/components/Header"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { useCashHistory } from "@/src/features/cash-session/hooks/useCashHistory"
 
@@ -78,11 +79,11 @@ export default function CashHistoryPage() {
   }, [sessions])
 
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", background: "var(--color-background)" }}>
+    <div className={dataTableStyles.page} style={{ background: "var(--color-background)" }}>
       <Header title="Historial de Caja" />
 
-      <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", gap: "1rem", maxWidth: 1400, width: "100%", margin: "0 auto" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
+      <div className={dataTableStyles.container}>
+        <div style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
           <Link
             href="/dashboard/cash"
             style={{
@@ -145,7 +146,7 @@ export default function CashHistoryPage() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.75rem" }}>
+        <div style={{ display: "grid", flex: "0 0 auto", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.75rem" }}>
           <div style={{ padding: "1rem", borderRadius: "0.75rem", border: "1px solid var(--color-border)", background: "var(--color-card)" }}>
             <div style={{ fontSize: "0.75rem", color: "var(--color-muted-foreground)", textTransform: "uppercase", fontWeight: 600 }}>Sesiones del mes</div>
             <div style={{ fontSize: "1.4rem", fontWeight: 700, marginTop: "0.25rem" }}>
@@ -169,92 +170,105 @@ export default function CashHistoryPage() {
           </div>
         )}
 
-        <div style={{ borderRadius: "0.75rem", border: "1px solid var(--color-border)", background: "var(--color-card)", overflow: "hidden" }}>
-          {loading ? (
-            <div style={{ padding: "3.5rem 1rem", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem", color: "var(--color-muted-foreground)" }}>
-              <Loader2 size={24} className="animate-spin" style={{ color: "var(--color-primary)" }} />
-              <span>Cargando historial de caja…</span>
-            </div>
-          ) : sessions.length === 0 ? (
-            <div style={{ padding: "3.5rem 1rem", textAlign: "center", color: "var(--color-muted-foreground)" }}>
-              No hay sesiones de caja registradas en {MONTHS_ES[month]} {year}.
-            </div>
-          ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", minWidth: 860 }}>
-                <thead>
-                  <tr style={{ background: "var(--color-muted)", borderBottom: "1px solid var(--color-border)", textAlign: "left" }}>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600 }}>Estado</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600 }}>Apertura</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600 }}>Cierre</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Inicial</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Ventas</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Compras</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Esperado</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Contado</th>
-                    <th style={{ padding: "0.75rem 1rem", fontWeight: 600, textAlign: "right" }}>Diferencia</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((session) => {
-                    const diff = session.difference !== undefined && session.difference !== null
-                      ? Number(session.difference)
-                      : null
-                    const diffColor =
-                      diff === null
-                        ? "var(--color-muted-foreground)"
-                        : diff === 0
-                          ? "#16a34a"
-                          : diff > 0
-                            ? "#2563eb"
-                            : "#dc2626"
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={`${year}-${month}`}
+          ariaLabel="Historial de caja"
+        >
+          <table className={`${dataTableStyles.table} ${dataTableStyles.densityCompact}`} style={{ minWidth: 880 }}>
+            <thead>
+              <tr>
+                <th className={dataTableStyles.th} style={{ width: "11%" }}>Estado</th>
+                <th className={dataTableStyles.th} style={{ width: "15%" }}>Apertura</th>
+                <th className={dataTableStyles.th} style={{ width: "15%" }}>Cierre</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "10%" }}>Inicial</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "10%" }}>Ventas</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "10%" }}>Compras</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "10%" }}>Esperado</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "10%" }}>Contado</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "9%" }}>Diferencia</th>
+              </tr>
+            </thead>
+            <tbody
+              className={loading && sessions.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              aria-busy={loading}
+            >
+              {loading && sessions.length === 0 ? (
+                <tr>
+                  <td colSpan={9}>
+                    <div className={dataTableStyles.emptyState}>
+                      <Loader2 size={24} className={dataTableStyles.spinner} />
+                      <span>Cargando historial de caja…</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : sessions.length === 0 ? (
+                <tr>
+                  <td colSpan={9}>
+                    <div className={dataTableStyles.emptyState}>
+                      No hay sesiones de caja registradas en {MONTHS_ES[month]} {year}.
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                sessions.map((session) => {
+                  const diff = session.difference !== undefined && session.difference !== null
+                    ? Number(session.difference)
+                    : null
+                  const diffColor =
+                    diff === null
+                      ? "var(--color-muted-foreground)"
+                      : diff === 0
+                        ? "#16a34a"
+                        : diff > 0
+                          ? "#2563eb"
+                          : "#dc2626"
 
-                    return (
-                      <tr key={session.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                        <td style={{ padding: "0.75rem 1rem" }}>
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.3rem",
-                              padding: "0.2rem 0.55rem",
-                              borderRadius: "9999px",
-                              fontSize: "0.75rem",
-                              fontWeight: 600,
-                              background: session.status === "OPEN" ? "rgba(16,185,129,0.12)" : "var(--color-muted)",
-                              color: session.status === "OPEN" ? "#10b981" : "var(--color-muted-foreground)",
-                            }}
-                          >
-                            {session.status === "OPEN" ? <Unlock size={12} /> : <Lock size={12} />}
-                            {session.status === "OPEN" ? "Abierta" : "Cerrada"}
-                          </span>
-                        </td>
-                        <td style={{ padding: "0.75rem 1rem", whiteSpace: "nowrap" }}>{formatDateTime(session.openedAt)}</td>
-                        <td style={{ padding: "0.75rem 1rem", whiteSpace: "nowrap" }}>{formatDateTime(session.closedAt)}</td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatCurrency(Number(session.openingAmount ?? 0))}</td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums", color: "#16a34a", fontWeight: 600 }}>{formatCurrency(Number(session.totalSales ?? 0))}</td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums", color: "#dc2626" }}>{formatCurrency(Number(session.totalPurchases ?? 0))}</td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {session.expectedAmount !== undefined && session.expectedAmount !== null
-                            ? formatCurrency(Number(session.expectedAmount))
-                            : "—"}
-                        </td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {session.closingAmount !== undefined && session.closingAmount !== null
-                            ? formatCurrency(Number(session.closingAmount))
-                            : "—"}
-                        </td>
-                        <td style={{ padding: "0.75rem 1rem", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: diffColor }}>
-                          {diff === null ? "—" : `${diff > 0 ? "+" : ""}${formatCurrency(diff)}`}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                  return (
+                    <tr key={session.id} className={dataTableStyles.row}>
+                      <td className={dataTableStyles.td}>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.3rem",
+                            padding: "0.15rem 0.55rem",
+                            borderRadius: "9999px",
+                            fontSize: "0.75rem",
+                            fontWeight: 600,
+                            background: session.status === "OPEN" ? "rgba(16,185,129,0.12)" : "var(--color-muted)",
+                            color: session.status === "OPEN" ? "#10b981" : "var(--color-muted-foreground)",
+                          }}
+                        >
+                          {session.status === "OPEN" ? <Unlock size={12} /> : <Lock size={12} />}
+                          {session.status === "OPEN" ? "Abierta" : "Cerrada"}
+                        </span>
+                      </td>
+                      <td className={dataTableStyles.td} style={{ whiteSpace: "nowrap" }}>{formatDateTime(session.openedAt)}</td>
+                      <td className={dataTableStyles.td} style={{ whiteSpace: "nowrap" }}>{formatDateTime(session.closedAt)}</td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`}>{formatCurrency(Number(session.openingAmount ?? 0))}</td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`} style={{ color: "#16a34a", fontWeight: 600 }}>{formatCurrency(Number(session.totalSales ?? 0))}</td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`} style={{ color: "#dc2626" }}>{formatCurrency(Number(session.totalPurchases ?? 0))}</td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`}>
+                        {session.expectedAmount !== undefined && session.expectedAmount !== null
+                          ? formatCurrency(Number(session.expectedAmount))
+                          : "—"}
+                      </td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`}>
+                        {session.closingAmount !== undefined && session.closingAmount !== null
+                          ? formatCurrency(Number(session.closingAmount))
+                          : "—"}
+                      </td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`} style={{ fontWeight: 600, color: diffColor }}>
+                        {diff === null ? "—" : `${diff > 0 ? "+" : ""}${formatCurrency(diff)}`}
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </DataTableCard>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react"
-import { AlertTriangle, Check, Plus, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, Plus, Trash2 } from "@/src/shared/components/icons"
 import { Header } from "@/src/shared/components/Header"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import {

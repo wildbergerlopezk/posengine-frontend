@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { X, Loader2, ArrowUpRight, ArrowDownLeft } from 'lucide-react'
+import { X, Loader2, ArrowUpRight, ArrowDownLeft } from '@/src/shared/components/icons'
 import styles from './AddMovementModal.module.css'
 
 interface Props {

@@ -46,7 +46,7 @@
 .paymentHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .paymentHeading > div { display: grid; gap: 4px; min-width: 0; }
 .paymentHeading span,.currentMethod { color: var(--text-secondary, #aaa); font-size: 12px; overflow-wrap: anywhere; }
-.amount { color: var(--text-primary, #f5f5f5); white-space: nowrap; }
+.amount { color: var(--text-primary, #f5f5f5); font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; }
 .currentMethod { margin-top: 7px; }
 .currentMethod b { color: var(--color-warning-text); font-weight: 600; }
 .formRow { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(220px, 1.4fr) auto; align-items: end; gap: 10px; margin-top: 11px; }

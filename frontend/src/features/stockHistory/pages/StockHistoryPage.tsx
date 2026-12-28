@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
-import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
-import { AlertCircle, ArrowDown, ArrowUp, Boxes, Loader2, Search, X, ChevronLeft, ChevronRight } from "lucide-react"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
+import { AlertCircle, ArrowDown, ArrowUp, Boxes, Loader2, Search, X } from "@/src/shared/components/icons"
 import styles from "./StockHistoryPage.module.css"
 
 const API_BASE = API_BASE_URL
-const LIMIT = 10
+const LIMIT = 20
 
 type MovementType = "INITIAL" | "PURCHASE" | "SALE" | "MANUAL"
 type SourceType = "PURCHASE" | "SALE" | "MANUAL" | "RETURN"
@@ -141,10 +142,10 @@ export function StockHistoryPage() {
   const totalPages = Math.max(1, Math.ceil(total / LIMIT))
 
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Historial de stock" />
 
-      <div className={styles.container}>
+      <div className={dataTableStyles.container}>
         {/* ── Error banner ── */}
         {error && (
           <div className={tableStyles.errorBanner}>
@@ -157,75 +158,80 @@ export function StockHistoryPage() {
         )}
 
         {/* ── Filters ── */}
-        <div className={styles.filtersBar}>
-          <div className={styles.filtersRow}>
-            <div className={styles.searchWrapper}>
-              <Search size={15} className={styles.searchIcon} />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className={styles.searchInput}
-                placeholder="Buscar por producto, SKU o nota..."
-              />
-              {search && (
-                <button type="button" className={styles.searchClear} onClick={() => setSearch("")}>
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-
-            {hasActiveFilters && (
-              <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
-                <X size={13} /> Limpiar filtros
+        <div className={dataTableStyles.filterBar}>
+          <div className={styles.searchWrapper}>
+            <Search size={15} className={styles.searchIcon} />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={styles.searchInput}
+              placeholder="Buscar por producto, SKU o nota..."
+            />
+            {search && (
+              <button type="button" className={styles.searchClear} onClick={() => setSearch("")}>
+                <X size={13} />
               </button>
             )}
           </div>
 
-          <div className={styles.filtersRow}>
-            <div className={styles.statusTabs}>
-              {(["ALL", "INITIAL", "PURCHASE", "SALE", "MANUAL"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className={`${styles.statusTab} ${typeFilter === tab ? styles.statusTabActive : ""}`}
-                  onClick={() => setTypeFilter(tab)}
-                >
-                  {tab === "ALL" ? "Todos" : getTypeLabel(tab)}
-                </button>
-              ))}
-            </div>
-
-            <div className={styles.dateRange}>
-              <input
-                type="date"
-                className={styles.dateInput}
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                title="Desde"
-              />
-              <span className={styles.dateSeparator}>→</span>
-              <input
-                type="date"
-                className={styles.dateInput}
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                title="Hasta"
-              />
-            </div>
+          <div className={styles.statusTabs}>
+            {(["ALL", "INITIAL", "PURCHASE", "SALE", "MANUAL"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                className={`${styles.statusTab} ${typeFilter === tab ? styles.statusTabActive : ""}`}
+                onClick={() => setTypeFilter(tab)}
+              >
+                {tab === "ALL" ? "Todos" : getTypeLabel(tab)}
+              </button>
+            ))}
           </div>
+
+          <div className={styles.dateRange}>
+            <input
+              type="date"
+              className={styles.dateInput}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              title="Desde"
+            />
+            <span className={styles.dateSeparator}>→</span>
+            <input
+              type="date"
+              className={styles.dateInput}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              title="Hasta"
+            />
+          </div>
+
+          {hasActiveFilters && (
+            <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+              <X size={13} /> Limpiar
+            </button>
+          )}
         </div>
 
         {/* ── Table ── */}
-        <div className={`${dataTableStyles.historyResults} ${styles.stockHistoryResults}`}>
-          <div className={`${tableStyles.tableCard} ${dataTableStyles.historyCard} ${styles.stockHistoryCard}`}>
-            <div className={`${styles.tableToolbar} ${dataTableStyles.fixedRegion}`}>
-              <span className={styles.tableTitle}>
-                Movimientos <span className={styles.tableCount}>{total}</span>
-              </span>
-            </div>
-
-            <div className={dataTableStyles.viewport}>
-              <table className={`${tableStyles.table} ${dataTableStyles.naturalRows} ${dataTableStyles.compactCells} ${styles.historyTable}`}>
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Historial de stock"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={page}
+              totalPages={totalPages}
+              totalItems={total}
+              pageSize={LIMIT}
+              itemLabel="movimientos"
+              loading={loading}
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className={`${tableStyles.table} ${dataTableStyles.compactCells} ${dataTableStyles.densityComfortable} ${styles.historyTable}`}>
                 <thead className={tableStyles.tableHeader}>
                   <tr>
                     <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Fecha</th>
@@ -238,8 +244,11 @@ export function StockHistoryPage() {
                   </tr>
                 </thead>
 
-                <tbody>
-                  {loading ? (
+                <tbody
+                  className={loading && items.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+                  aria-busy={loading}
+                >
+                  {loading && items.length === 0 ? (
                     <tr>
                       <td colSpan={7}>
                         <div className={tableStyles.emptyState}>
@@ -299,58 +308,7 @@ export function StockHistoryPage() {
                   )}
                 </tbody>
               </table>
-            </div>
-
-            {/* ── Pagination ── */}
-            {totalPages > 1 && (
-              <div className={`${styles.pagination} ${dataTableStyles.fixedRegion}`}>
-                <span className={styles.paginationInfo}>
-                  Mostrando {(page - 1) * LIMIT + 1}–{Math.min(page * LIMIT, total)} de {total}
-                </span>
-                <div className={styles.paginationControls}>
-                  <button
-                    type="button"
-                    className={styles.pageBtn}
-                    onClick={() => setPage(p => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1)
-                    .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
-                    .reduce<(number | "...")[]>((acc, p, i, arr) => {
-                      if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push("...")
-                      acc.push(p)
-                      return acc
-                    }, [])
-                    .map((p, i) =>
-                      p === "..." ? (
-                        <span key={`dots-${i}`} className={styles.pageDots}>…</span>
-                      ) : (
-                        <button
-                          key={p}
-                          type="button"
-                          className={`${styles.pageBtn} ${page === p ? styles.pageBtnActive : ""}`}
-                          onClick={() => setPage(p as number)}
-                        >
-                          {p}
-                        </button>
-                      )
-                    )
-                  }
-                  <button
-                    type="button"
-                    className={styles.pageBtn}
-                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                    disabled={page >= totalPages}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        </DataTableCard>
       </div>
     </div>
   )

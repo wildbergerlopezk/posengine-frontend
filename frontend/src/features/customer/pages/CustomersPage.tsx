@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Header } from "@/src/shared/components/Header"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import {
   Search, Plus, Pencil, Trash2, X, Users,
-  AlertCircle, Loader2, Check, ChevronLeft,
-  ChevronRight, UserPlus, BadgeCheck, CreditCard, UsersRound, Eye,
-} from "lucide-react"
+  AlertCircle, Loader2, Check, UserPlus, CreditCard, Eye,
+} from "@/src/shared/components/icons"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
+import { toast } from "sonner"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
@@ -82,8 +84,7 @@ export function CustomersPage() {
   const [creditFilter, setCreditFilter] = useState<"" | "true" | "false">("")
   const [page, setPage]             = useState(1)
   const [totalItems, setTotalItems] = useState(0)
-  const [creditEnabledCount, setCreditEnabledCount] = useState(0)
-  const LIMIT = 15
+  const LIMIT = 20
 
   // ── Form modal ─────────────────────────────────────────────────────────────
   const [showModal, setShowModal]     = useState(false)
@@ -124,11 +125,6 @@ export function CustomersPage() {
         const nextItems: Customer[] = data.items ?? []
         setCustomers(nextItems)
         setTotalItems(data.total ?? 0)
-        setCreditEnabledCount(
-          typeof data.creditEnabledCount === "number"
-            ? data.creditEnabledCount
-            : nextItems.filter((c) => c.creditEnabled).length,
-        )
       }
     } catch (err) {
       if (!signal?.aborted) setError(err instanceof Error ? err.message : "Error desconocido")
@@ -264,21 +260,20 @@ export function CustomersPage() {
       await fetchCustomers()
       setDeleteTarget(null)
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Error al eliminar")
+      toast.error(err instanceof Error ? err.message : "Error al eliminar")
     } finally {
       setDeleting(false)
     }
   }
 
-  const totalPages   = Math.ceil(totalItems / LIMIT)
-  const creditCount  = creditEnabledCount
+  const totalPages = Math.ceil(totalItems / LIMIT)
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Clientes" />
 
-      <div className={styles.container}>
+      <div className={dataTableStyles.container}>
 
         {error && (
           <div className={tableStyles.errorBanner}>
@@ -289,29 +284,8 @@ export function CustomersPage() {
           </div>
         )}
 
-        <div className={styles.statsRow}>
-          <div className={styles.statChip}>
-            <div className={`${styles.statIcon} ${styles.statIconBlue}`}>
-              <UsersRound size={20} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statChipLabel}>Total clientes</span>
-              <span className={styles.statChipValue}>{totalItems}</span>
-            </div>
-          </div>
-          <div className={styles.statChip}>
-            <div className={`${styles.statIcon} ${styles.statIconGreen}`}>
-              <BadgeCheck size={20} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statChipLabel}>Con crédito habilitado</span>
-              <span className={styles.statChipValue}>{creditCount}</span>
-            </div>
-          </div>
-        </div>
-
         {/* Filters */}
-        <div className={styles.filtersBar}>
+        <div className={dataTableStyles.filterBar}>
           <div className={styles.searchWrapper}>
             <Search size={16} className={styles.searchIcon} />
             <input
@@ -346,22 +320,33 @@ export function CustomersPage() {
             </button>
           )}
 
-          <button type="button" className={tableStyles.newButton} onClick={openCreate}>
-            <UserPlus size={15} /> Nuevo cliente
-          </button>
+          <div className={dataTableStyles.filterBarEnd}>
+            <button type="button" className={tableStyles.newButton} onClick={openCreate}>
+              <UserPlus size={15} /> Nuevo cliente
+            </button>
+          </div>
         </div>
 
         {/* Table */}
-        <div className={tableStyles.tableCard}>
-          <div className={styles.tableToolbar}>
-            <span className={styles.tableTitle}>
-              <Users size={16} /> Clientes
-              <span className={styles.tableCount}>{totalItems}</span>
-            </span>
-          </div>
-
-          <div className={`${tableStyles.tableScroll} ${styles.customersTableScroll}`}>
-            <table className={`${tableStyles.table} ${styles.customersTable}`}>
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Listado de clientes"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={page}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={LIMIT}
+              itemLabel="clientes"
+              loading={loading}
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className={`${tableStyles.table} ${styles.customersTable} ${dataTableStyles.densityCompact}`}>
             <thead className={tableStyles.tableHeader}>
               <tr>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Nombre</th>
@@ -369,15 +354,18 @@ export function CustomersPage() {
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 70 }}>CI</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 90 }}>RUC</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`}>Contacto</th>
-                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 120 }}>Límite Crédito</th>
+                <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 142 }}>Límite Crédito</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 140 }}>Deuda Total</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 158 }}>Crédito Disponible</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 145 }}>Dirección</th>
                 <th className={`${tableStyles.tableHeaderCell} ${styles.headerCellOverride}`} style={{ width: 112 }} />
               </tr>
             </thead>
-            <tbody>
-              {loading ? (
+            <tbody
+              className={loading && customers.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              aria-busy={loading}
+            >
+              {loading && customers.length === 0 ? (
                 <tr>
                   <td colSpan={10}>
                     <div className={tableStyles.emptyState}>
@@ -417,22 +405,24 @@ export function CustomersPage() {
                     </td>
                     <td className={tableStyles.tableCell}>
                       <div className={styles.creditWrapper}>
-                        <div className={styles.creditStack}>
-                          {c.creditEnabled ? (
-                            <div className={`${styles.creditBadge} ${styles.creditOn}`}>
-                              <Check size={12} /> Habilitado
-                            </div>
-                          ) : (
-                            <div className={`${styles.creditBadge} ${styles.creditOff}`}>
-                              <X size={12} /> Inhabilitado
-                            </div>
-                          )}
-                          {c.creditEnabled && c.creditLimit > 0 && (
-                            <span className={styles.creditLimitText}>
-                              Límite: {formatCurrency(c.creditLimit)}
-                            </span>
-                          )}
-                        </div>
+                        {c.creditEnabled ? (
+                          <div
+                            className={`${styles.creditBadge} ${styles.creditOn}`}
+                            title={
+                              c.creditLimit > 0
+                                ? `Crédito habilitado · Límite: ${formatCurrency(c.creditLimit)}`
+                                : "Crédito habilitado"
+                            }
+                          >
+                            <Check size={12} />
+                            <span>{c.creditLimit > 0 ? formatCurrency(c.creditLimit) : "Habilitado"}</span>
+                          </div>
+                        ) : (
+                          <div className={`${styles.creditBadge} ${styles.creditOff}`}>
+                            <X size={12} />
+                            <span>Inhabilitado</span>
+                          </div>
+                        )}
                       </div>
                     </td>
                     <td className={tableStyles.tableCell}>
@@ -475,30 +465,8 @@ export function CustomersPage() {
                 ))
               )}
             </tbody>
-            </table>
-          </div>
-
-          {totalPages > 1 && (
-            <div className={styles.pagination}>
-              <span className={styles.paginationInfo}>
-                {(page - 1) * LIMIT + 1}–{Math.min(page * LIMIT, totalItems)} de {totalItems}
-              </span>
-              <div className={styles.paginationControls}>
-                <button className={styles.pageBtn} disabled={page === 1} onClick={() => setPage(p => p - 1)}>
-                  <ChevronLeft size={14} />
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                  <button key={p} className={`${styles.pageBtn} ${page === p ? styles.pageBtnActive : ""}`} onClick={() => setPage(p)}>
-                    {p}
-                  </button>
-                ))}
-                <button className={styles.pageBtn} disabled={page === totalPages} onClick={() => setPage(p => p + 1)}>
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+          </table>
+        </DataTableCard>
       </div>
 
       {/* ══════════════════════════════════════════════════

@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon } from "@/src/shared/components/icons"
 import { cn } from "@/lib/utils"
 
 interface SelectButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

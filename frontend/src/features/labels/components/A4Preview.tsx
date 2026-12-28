@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, FileText, Printer } from "lucide-react"
+import { ChevronLeft, ChevronRight, FileText, Printer } from "@/src/shared/components/icons"
 import type { LabelCopy, LabelFormat } from "../types/label.types"
 import { calculateLabelGrid } from "../utils/label-layout"
 import { LabelSheet } from "./LabelSheet"

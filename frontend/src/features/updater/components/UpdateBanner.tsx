@@ -1,6 +1,6 @@
 "use client"
 
-import { Download, X } from "lucide-react"
+import { Download, X } from "@/src/shared/components/icons"
 import { useUpdaterStore } from "../store/updater.store"
 import styles from "./UpdateBanner.module.css"
 

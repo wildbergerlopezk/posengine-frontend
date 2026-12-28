@@ -46,16 +46,25 @@ export class DashboardService {
     const asOf = toUtcTimestampWithoutZone(window.asOf)
     const todayStart = toUtcTimestampWithoutZone(window.startOfToday)
     const monthStart = toUtcTimestampWithoutZone(window.startOfMonth)
+    const earliestDate = window.startOfWeek < window.startOfMonth ? window.startOfWeek : window.startOfMonth
+    const earliestStart = toUtcTimestampWithoutZone(earliestDate)
+    const yesterdayKey = window.days[window.days.length - 2]?.date ?? window.today
     let returnTrackingAvailable = true
 
-    const salesMetricsPromise = (this.prisma.$queryRaw<Array<{
-        todayBilling: number
-        todaySalesCount: number
-        todayCreditBalance: number
-        monthBilling: number
-        todayReturns: number
-        monthReturns: number
-      }>>`
+    type SalesMetricsRow = {
+      todayBilling: number
+      todaySalesCount: number
+      todayCreditBalance: number
+      yesterdayBilling: number
+      yesterdaySalesCount: number
+      monthBilling: number
+      monthSalesCount: number
+      todayReturns: number
+      monthReturns: number
+      dailySales: Array<{ date: string; total: number; salesCount: number }> | string
+    }
+
+    const salesMetricsPromise = (this.prisma.$queryRaw<SalesMetricsRow[]>`
         WITH matching_sales AS (
           SELECT
             ("saleDate" AT TIME ZONE 'UTC' AT TIME ZONE ${BUSINESS_TIME_ZONE})::date AS local_date,
@@ -65,7 +74,7 @@ export class DashboardService {
           FROM sales
           WHERE "tenantId" = ${tenantId}
             AND status::text = ${SaleStatus.COMPLETED}
-            AND "saleDate" >= ${monthStart}::timestamp
+            AND "saleDate" >= ${earliestStart}::timestamp
             AND "saleDate" < ${asOf}::timestamp
         ), matching_returns AS (
           SELECT
@@ -76,6 +85,24 @@ export class DashboardService {
             AND status::text = 'CONFIRMED'
             AND "returnDate" >= ${monthStart}::timestamp
             AND "returnDate" < ${asOf}::timestamp
+        ), daily_agg AS (
+          SELECT
+            local_date,
+            COALESCE(SUM(total), 0)::double precision AS total,
+            COUNT(*)::integer AS sales_count
+          FROM matching_sales
+          WHERE local_date >= ${window.weekStart}::date
+          GROUP BY local_date
+        ), daily_json AS (
+          SELECT COALESCE(
+            json_agg(json_build_object(
+              'date', local_date::text,
+              'total', total,
+              'salesCount', sales_count
+            ) ORDER BY local_date ASC),
+            '[]'::json
+          ) AS daily_sales
+          FROM daily_agg
         ), metrics AS (
           SELECT
             COALESCE(SUM(total) FILTER (WHERE local_date = ${window.today}::date), 0)::double precision AS today_billing,
@@ -83,19 +110,26 @@ export class DashboardService {
             COALESCE(SUM("remainingBalance") FILTER (
               WHERE local_date = ${window.today}::date AND "paymentMethod"::text = ${PaymentMethod.CREDIT}
             ), 0)::double precision AS today_credit_balance,
-            COALESCE(SUM(total), 0)::double precision AS month_billing,
+            COALESCE(SUM(total) FILTER (WHERE local_date = ${yesterdayKey}::date), 0)::double precision AS yesterday_billing,
+            COUNT(*) FILTER (WHERE local_date = ${yesterdayKey}::date)::integer AS yesterday_sales_count,
+            COALESCE(SUM(total) FILTER (WHERE local_date >= ${window.monthStart}::date), 0)::double precision AS month_billing,
+            COUNT(*) FILTER (WHERE local_date >= ${window.monthStart}::date)::integer AS month_sales_count,
             (SELECT COALESCE(SUM(total), 0) FROM matching_returns WHERE local_date = ${window.today}::date)::double precision AS today_returns,
-            (SELECT COALESCE(SUM(total), 0) FROM matching_returns)::double precision AS month_returns
+            (SELECT COALESCE(SUM(total), 0) FROM matching_returns WHERE local_date >= ${window.monthStart}::date)::double precision AS month_returns
           FROM matching_sales
         )
         SELECT
           metrics.today_billing AS "todayBilling",
           metrics.today_sales_count AS "todaySalesCount",
           metrics.today_credit_balance AS "todayCreditBalance",
+          metrics.yesterday_billing AS "yesterdayBilling",
+          metrics.yesterday_sales_count AS "yesterdaySalesCount",
           metrics.month_billing AS "monthBilling",
+          metrics.month_sales_count AS "monthSalesCount",
           metrics.today_returns AS "todayReturns",
-          metrics.month_returns AS "monthReturns"
-        FROM metrics
+          metrics.month_returns AS "monthReturns",
+          daily_json.daily_sales AS "dailySales"
+        FROM metrics CROSS JOIN daily_json
       `).catch((error: unknown) => {
         if (!isMissingSaleReturnsTable(error)) throw error
 
@@ -104,14 +138,7 @@ export class DashboardService {
         // unavailable; never hide unrelated query or data errors.
         returnTrackingAvailable = false
         this.logger.warn('Dashboard return metrics unavailable: sale_returns table is missing; apply pending migrations.')
-        return this.prisma.$queryRaw<Array<{
-          todayBilling: number
-          todaySalesCount: number
-          todayCreditBalance: number
-          monthBilling: number
-          todayReturns: number
-          monthReturns: number
-        }>>`
+        return this.prisma.$queryRaw<SalesMetricsRow[]>`
           WITH matching_sales AS (
             SELECT
               ("saleDate" AT TIME ZONE 'UTC' AT TIME ZONE ${BUSINESS_TIME_ZONE})::date AS local_date,
@@ -121,19 +148,51 @@ export class DashboardService {
             FROM sales
             WHERE "tenantId" = ${tenantId}
               AND status::text = ${SaleStatus.COMPLETED}
-              AND "saleDate" >= ${monthStart}::timestamp
+              AND "saleDate" >= ${earliestStart}::timestamp
               AND "saleDate" < ${asOf}::timestamp
+          ), daily_agg AS (
+            SELECT
+              local_date,
+              COALESCE(SUM(total), 0)::double precision AS total,
+              COUNT(*)::integer AS sales_count
+            FROM matching_sales
+            WHERE local_date >= ${window.weekStart}::date
+            GROUP BY local_date
+          ), daily_json AS (
+            SELECT COALESCE(
+              json_agg(json_build_object(
+                'date', local_date::text,
+                'total', total,
+                'salesCount', sales_count
+              ) ORDER BY local_date ASC),
+              '[]'::json
+            ) AS daily_sales
+            FROM daily_agg
+          ), metrics AS (
+            SELECT
+              COALESCE(SUM(total) FILTER (WHERE local_date = ${window.today}::date), 0)::double precision AS today_billing,
+              COUNT(*) FILTER (WHERE local_date = ${window.today}::date)::integer AS today_sales_count,
+              COALESCE(SUM("remainingBalance") FILTER (
+                WHERE local_date = ${window.today}::date AND "paymentMethod"::text = ${PaymentMethod.CREDIT}
+              ), 0)::double precision AS today_credit_balance,
+              COALESCE(SUM(total) FILTER (WHERE local_date = ${yesterdayKey}::date), 0)::double precision AS yesterday_billing,
+              COUNT(*) FILTER (WHERE local_date = ${yesterdayKey}::date)::integer AS yesterday_sales_count,
+              COALESCE(SUM(total) FILTER (WHERE local_date >= ${window.monthStart}::date), 0)::double precision AS month_billing,
+              COUNT(*) FILTER (WHERE local_date >= ${window.monthStart}::date)::integer AS month_sales_count
+            FROM matching_sales
           )
           SELECT
-            COALESCE(SUM(total) FILTER (WHERE local_date = ${window.today}::date), 0)::double precision AS "todayBilling",
-            COUNT(*) FILTER (WHERE local_date = ${window.today}::date)::integer AS "todaySalesCount",
-            COALESCE(SUM("remainingBalance") FILTER (
-              WHERE local_date = ${window.today}::date AND "paymentMethod"::text = ${PaymentMethod.CREDIT}
-            ), 0)::double precision AS "todayCreditBalance",
-            COALESCE(SUM(total), 0)::double precision AS "monthBilling",
+            metrics.today_billing AS "todayBilling",
+            metrics.today_sales_count AS "todaySalesCount",
+            metrics.today_credit_balance AS "todayCreditBalance",
+            metrics.yesterday_billing AS "yesterdayBilling",
+            metrics.yesterday_sales_count AS "yesterdaySalesCount",
+            metrics.month_billing AS "monthBilling",
+            metrics.month_sales_count AS "monthSalesCount",
             0::double precision AS "todayReturns",
-            0::double precision AS "monthReturns"
-          FROM matching_sales
+            0::double precision AS "monthReturns",
+            daily_json.daily_sales AS "dailySales"
+          FROM metrics CROSS JOIN daily_json
         `
       })
 
@@ -218,12 +277,164 @@ export class DashboardService {
         `
       })
 
-    const [salesRows, collectionRows, stockRows, receivables, recentSales] = await Promise.all([
+    const stagnantCutoff = new Date(window.asOf.getTime() - 30 * 24 * 60 * 60 * 1000)
+
+    type BusinessHealthRow = {
+      monthEstimatedCost: number
+      monthPurchasesTotal: number
+      monthPurchasesCount: number
+      payablesBalance: number
+      payablesCount: number
+      topProducts: Array<{ id: string; name: string; unitType: string; unitsSold: number; revenue: number }> | string
+    }
+
+    const businessHealthPromise = this.prisma.$queryRaw<BusinessHealthRow[]>`
+      WITH month_items AS (
+        SELECT
+          si."productId",
+          p.name AS product_name,
+          p."unitType"::text AS unit_type,
+          si.quantity,
+          si.total,
+          si.quantity * COALESCE(p.cost, 0) AS line_cost
+        FROM sale_items si
+        INNER JOIN sales s ON s.id = si."saleId"
+        LEFT JOIN products p ON p.id = si."productId"
+        WHERE s."tenantId" = ${tenantId}
+          AND s.status::text = ${SaleStatus.COMPLETED}
+          AND s."saleDate" >= ${monthStart}::timestamp
+          AND s."saleDate" < ${asOf}::timestamp
+      ), cost_agg AS (
+        SELECT COALESCE(SUM(line_cost), 0)::double precision AS month_estimated_cost
+        FROM month_items
+      ), top_agg AS (
+        SELECT
+          "productId" AS id,
+          COALESCE(product_name, 'Producto') AS name,
+          COALESCE(unit_type, 'UNIT') AS "unitType",
+          COALESCE(SUM(quantity), 0)::double precision AS "unitsSold",
+          COALESCE(SUM(total), 0)::double precision AS revenue
+        FROM month_items
+        GROUP BY "productId", product_name, unit_type
+        ORDER BY SUM(quantity) DESC, SUM(total) DESC
+        LIMIT 5
+      ), top_json AS (
+        SELECT COALESCE(json_agg(json_build_object(
+          'id', id,
+          'name', name,
+          'unitType', "unitType",
+          'unitsSold', "unitsSold",
+          'revenue', revenue
+        )), '[]'::json) AS top_products
+        FROM top_agg
+      ), month_purchases AS (
+        SELECT
+          COALESCE(SUM(total), 0)::double precision AS month_purchases_total,
+          COUNT(*)::integer AS month_purchases_count
+        FROM purchases
+        WHERE "tenantId" = ${tenantId}
+          AND status::text = 'RECEIVED'
+          AND "purchaseDate" >= ${monthStart}::timestamp
+          AND "purchaseDate" < ${asOf}::timestamp
+      ), open_payables AS (
+        SELECT
+          COALESCE(SUM(balance), 0)::double precision AS payables_balance,
+          COUNT(*)::integer AS payables_count
+        FROM purchase_debts
+        WHERE "tenantId" = ${tenantId}
+          AND status::text IN ('PENDING', 'PARTIAL')
+          AND balance > 0
+      )
+      SELECT
+        cost_agg.month_estimated_cost AS "monthEstimatedCost",
+        month_purchases.month_purchases_total AS "monthPurchasesTotal",
+        month_purchases.month_purchases_count AS "monthPurchasesCount",
+        open_payables.payables_balance AS "payablesBalance",
+        open_payables.payables_count AS "payablesCount",
+        top_json.top_products AS "topProducts"
+      FROM cost_agg CROSS JOIN month_purchases CROSS JOIN open_payables CROSS JOIN top_json
+    `.catch((error: unknown) => {
+      if (!isMissingRelation(error, /purchase_debts/i)) throw error
+
+      this.logger.warn('Dashboard payables unavailable: purchase_debts table is missing; apply pending migrations.')
+      return this.prisma.$queryRaw<BusinessHealthRow[]>`
+        WITH month_items AS (
+          SELECT
+            si."productId",
+            p.name AS product_name,
+            p."unitType"::text AS unit_type,
+            si.quantity,
+            si.total,
+            si.quantity * COALESCE(p.cost, 0) AS line_cost
+          FROM sale_items si
+          INNER JOIN sales s ON s.id = si."saleId"
+          LEFT JOIN products p ON p.id = si."productId"
+          WHERE s."tenantId" = ${tenantId}
+            AND s.status::text = ${SaleStatus.COMPLETED}
+            AND s."saleDate" >= ${monthStart}::timestamp
+            AND s."saleDate" < ${asOf}::timestamp
+        ), cost_agg AS (
+          SELECT COALESCE(SUM(line_cost), 0)::double precision AS month_estimated_cost
+          FROM month_items
+        ), top_agg AS (
+          SELECT
+            "productId" AS id,
+            COALESCE(product_name, 'Producto') AS name,
+            COALESCE(unit_type, 'UNIT') AS "unitType",
+            COALESCE(SUM(quantity), 0)::double precision AS "unitsSold",
+            COALESCE(SUM(total), 0)::double precision AS revenue
+          FROM month_items
+          GROUP BY "productId", product_name, unit_type
+          ORDER BY SUM(quantity) DESC, SUM(total) DESC
+          LIMIT 5
+        ), top_json AS (
+          SELECT COALESCE(json_agg(json_build_object(
+            'id', id,
+            'name', name,
+            'unitType', "unitType",
+            'unitsSold', "unitsSold",
+            'revenue', revenue
+          )), '[]'::json) AS top_products
+          FROM top_agg
+        ), month_purchases AS (
+          SELECT
+            COALESCE(SUM(total), 0)::double precision AS month_purchases_total,
+            COUNT(*)::integer AS month_purchases_count
+          FROM purchases
+          WHERE "tenantId" = ${tenantId}
+            AND status::text = 'RECEIVED'
+            AND "purchaseDate" >= ${monthStart}::timestamp
+            AND "purchaseDate" < ${asOf}::timestamp
+        )
+        SELECT
+          cost_agg.month_estimated_cost AS "monthEstimatedCost",
+          month_purchases.month_purchases_total AS "monthPurchasesTotal",
+          month_purchases.month_purchases_count AS "monthPurchasesCount",
+          0::double precision AS "payablesBalance",
+          0::integer AS "payablesCount",
+          top_json.top_products AS "topProducts"
+        FROM cost_agg CROSS JOIN month_purchases CROSS JOIN top_json
+      `
+    })
+
+    const pendingRequestsPromise = this.prisma.productRequest?.count
+      ? this.prisma.productRequest
+          .count({ where: { tenantId, status: 'PENDING' } })
+          .catch((error: unknown) => {
+            const code = (error as { code?: unknown })?.code
+            if (code === 'P2021' || isMissingRelation(error, /product_requests/i)) return 0
+            throw error
+          })
+      : Promise.resolve(0)
+
+    const [salesRows, collectionRows, stockRows, businessHealthRows, receivables, recentSales, pendingRequestsCount] = await Promise.all([
       salesMetricsPromise,
       collectionsPromise,
       this.prisma.$queryRaw<Array<{
         lowStockCount: number
         outOfStockCount: number
+        stagnantCount?: number
+        stagnantCapital?: number
         items: Array<{ id: string; name: string; sku: string | null; stock: number; stockMinimum: number; unitType: string }>
       }>>`
         WITH low_stock AS (
@@ -250,12 +461,33 @@ export class DashboardService {
             '[]'::json
           ) AS items
           FROM (SELECT * FROM low_stock ORDER BY stock ASC, name ASC LIMIT 5) products_preview
+        ), recent_sold AS (
+          SELECT DISTINCT si."productId"
+          FROM sale_items si
+          INNER JOIN sales s ON s.id = si."saleId"
+          WHERE s."tenantId" = ${tenantId}
+            AND s.status = 'COMPLETED'
+            AND s."saleDate" >= ${stagnantCutoff}
+        ), stagnant_stock AS (
+          SELECT
+            COUNT(*)::integer AS stagnant_count,
+            COALESCE(SUM(p.stock * COALESCE(p.cost, 0)), 0)::double precision AS stagnant_capital
+          FROM products p
+          LEFT JOIN recent_sold rs ON rs."productId" = p.id
+          WHERE p."tenantId" = ${tenantId}
+            AND p."isActive" = true
+            AND p.stock > 0
+            AND p."createdAt" <= ${stagnantCutoff}
+            AND rs."productId" IS NULL
         )
         SELECT counts.low_stock_count AS "lowStockCount",
           counts.out_of_stock_count AS "outOfStockCount",
+          stagnant_stock.stagnant_count AS "stagnantCount",
+          stagnant_stock.stagnant_capital AS "stagnantCapital",
           preview.items
-        FROM counts CROSS JOIN preview
+        FROM counts CROSS JOIN preview CROSS JOIN stagnant_stock
       `,
+      businessHealthPromise,
       this.prisma.customer.aggregate({
         where: { tenantId, isActive: true, currentDebt: { gt: 0 } },
         _count: { id: true },
@@ -274,12 +506,39 @@ export class DashboardService {
           _count: { select: { items: true } },
         },
       }),
+      pendingRequestsPromise,
     ])
     // The cash service intentionally runs its own parallel aggregate batch.
     // Keep that batch separate from the dashboard reads to limit pool pressure.
     const cashSummary = await this.cashSessionService.getCurrentSummary(tenantId)
 
     const salesMetrics = salesRows[0]
+    const todayBilling = Number(salesMetrics?.todayBilling ?? 0)
+    const todayReturns = Number(salesMetrics?.todayReturns ?? 0)
+    const netToday = todayBilling - todayReturns
+    const todaySalesCount = Number(salesMetrics?.todaySalesCount ?? 0)
+    const monthBilling = Number(salesMetrics?.monthBilling ?? 0)
+    const monthReturns = Number(salesMetrics?.monthReturns ?? 0)
+    const netMonth = monthBilling - monthReturns
+    const rawDaily = salesMetrics?.dailySales
+    const parsedDaily: Array<{ date: string; total: number; salesCount: number }> =
+      typeof rawDaily === 'string' ? JSON.parse(rawDaily) : (rawDaily ?? [])
+    const dailyMap = new Map(
+      parsedDaily.map((entry) => [
+        String(entry.date).slice(0, 10),
+        { total: Number(entry.total ?? 0), salesCount: Number(entry.salesCount ?? 0) },
+      ]),
+    )
+    const health = businessHealthRows[0]
+    const monthEstimatedCost = Number(health?.monthEstimatedCost ?? 0)
+    const monthEstimatedProfit = Math.round(netMonth - monthEstimatedCost)
+    const monthMarginPercent = netMonth > 0
+      ? Math.round(((netMonth - monthEstimatedCost) / netMonth) * 1000) / 10
+      : 0
+    const rawTopProducts = health?.topProducts
+    const parsedTopProducts: Array<{ id: string; name: string; unitType: string; unitsSold: number; revenue: number }> =
+      typeof rawTopProducts === 'string' ? JSON.parse(rawTopProducts) : (rawTopProducts ?? [])
+
     const collectionsByMethod = collectionRows.reduce<Record<string, number>>((totals, row) => {
       totals[row.method] = Number(row.amount ?? 0)
       return totals
@@ -296,14 +555,21 @@ export class DashboardService {
       timezone: BUSINESS_TIME_ZONE,
       returnTrackingAvailable,
       billing: {
-        today: Number(salesMetrics?.todayBilling ?? 0),
-        todayReturns: Number(salesMetrics?.todayReturns ?? 0),
-        netToday: Number(salesMetrics?.todayBilling ?? 0) - Number(salesMetrics?.todayReturns ?? 0),
-        todaySalesCount: Number(salesMetrics?.todaySalesCount ?? 0),
+        today: todayBilling,
+        todayReturns,
+        netToday,
+        todaySalesCount,
+        todayAverageTicket: todaySalesCount > 0 ? Math.round(netToday / todaySalesCount) : 0,
         creditBalanceToday: Number(salesMetrics?.todayCreditBalance ?? 0),
-        month: Number(salesMetrics?.monthBilling ?? 0),
-        monthReturns: Number(salesMetrics?.monthReturns ?? 0),
-        netMonth: Number(salesMetrics?.monthBilling ?? 0) - Number(salesMetrics?.monthReturns ?? 0),
+        yesterday: Number(salesMetrics?.yesterdayBilling ?? 0),
+        yesterdaySalesCount: Number(salesMetrics?.yesterdaySalesCount ?? 0),
+        month: monthBilling,
+        monthReturns,
+        netMonth,
+        monthSalesCount: Number(salesMetrics?.monthSalesCount ?? 0),
+        monthEstimatedCost: Math.round(monthEstimatedCost),
+        monthEstimatedProfit,
+        monthMarginPercent,
       },
       collections: {
         today: cashCollections + cardCollections + transferCollections + unclassifiedCollections,
@@ -324,11 +590,35 @@ export class DashboardService {
         balance: Number(receivables._sum.currentDebt ?? 0),
         customersCount: receivables._count.id,
       },
+      purchases: {
+        monthTotal: Number(health?.monthPurchasesTotal ?? 0),
+        monthCount: Number(health?.monthPurchasesCount ?? 0),
+      },
+      payables: {
+        balance: Number(health?.payablesBalance ?? 0),
+        debtsCount: Number(health?.payablesCount ?? 0),
+      },
       stock: {
         lowStockCount: Number(stock.lowStockCount ?? 0),
         outOfStockCount: Number(stock.outOfStockCount ?? 0),
+        stagnantCount: Number(stock.stagnantCount ?? 0),
+        stagnantCapital: Math.round(Number(stock.stagnantCapital ?? 0) * 100) / 100,
+        stagnantDaysThreshold: 30,
+        pendingRequestsCount: Number(pendingRequestsCount ?? 0),
         items: stockItems,
       },
+      dailySales: window.days.map((day) => ({
+        date: day.date,
+        total: dailyMap.get(day.date)?.total ?? 0,
+        salesCount: dailyMap.get(day.date)?.salesCount ?? 0,
+      })),
+      topProducts: parsedTopProducts.map((product) => ({
+        id: product.id,
+        name: product.name,
+        unitType: product.unitType,
+        unitsSold: Number(product.unitsSold ?? 0),
+        revenue: Number(product.revenue ?? 0),
+      })),
       recentSales: recentSales.map((sale) => ({
         id: sale.id,
         total: Number(sale.total),

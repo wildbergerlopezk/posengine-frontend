@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
-import { AlertTriangle, Info, Loader2, Package, RotateCcw } from "lucide-react"
+import { AlertTriangle, Info, Loader2, Package, RotateCcw } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import { useCommercialCapabilities } from "@/src/shared/hooks/useCommercialCapabilities"

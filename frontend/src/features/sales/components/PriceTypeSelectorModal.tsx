@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
-import { Users, User } from "lucide-react"
+import { Users, User } from "@/src/shared/components/icons"
 import styles from "./PriceTypeSelectorModal.module.css"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 

@@ -11,6 +11,7 @@ model Tenant {
   categories                       Category[]
   subcategories                    Subcategory[]
   products                         Product[]
+  productRequests                  ProductRequest[]
   suppliers                        Supplier[]
   purchases                        Purchase[]
   purchaseReturns                  PurchaseReturn[]

@@ -4,7 +4,7 @@ import type React from "react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Eye, EyeOff, Loader2 } from "lucide-react"
+import { Eye, EyeOff, Loader2 } from "@/src/shared/components/icons"
 import { useLogin } from "../hooks/useLogin"
 import { useAuthStore } from "../store/auth.store"
 import { quickPinApi } from "../api/quick-pin.api"
@@ -73,7 +73,7 @@ export function LoginForm() {
       const response = await quickPinApi.login(pin.join(""))
       setPin(Array.from({ length: 6 }, () => ""))
       setAuth(response)
-      router.replace("/dashboard")
+      router.replace("/dashboard/sales/pos")
     } catch (cause) {
       setPin(Array.from({ length: 6 }, () => ""))
       const message = cause instanceof Error ? cause.message : "No se pudo validar el PIN."

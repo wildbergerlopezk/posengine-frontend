@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Header } from "@/src/shared/components/Header"
-import { Search, Package, AlertTriangle, ArrowUpCircle, ArrowDownCircle, Warehouse, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
+import { Search, Package, AlertTriangle, ArrowUpCircle, ArrowDownCircle, Loader2, AlertCircle, X } from "@/src/shared/components/icons"
+import { toast } from "sonner"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import type { Product } from "@/src/shared/types"
 import styles from "./StockPage.module.css"
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 20
 
 export function StockPage() {
   const { accessToken } = useAuthStore()
@@ -136,7 +139,7 @@ export function StockPage() {
       setAdjustProduct(null)
       setAdjustQuantity("")
     } catch (err: any) {
-      alert(err.message || "Error al ajustar el stock")
+      toast.error(err.message || "Error al ajustar el stock")
     } finally {
       setSubmittingAdjust(false)
     }
@@ -149,177 +152,160 @@ export function StockPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Gestión de Stock" />
 
-      <div className={styles.container}>
-        {/* Summary Cards */}
-        <div className={styles.summaryGrid}>
-          <div className={styles.summaryCard}>
-            <div className={styles.summaryHeader}>
-              <span className={styles.summaryLabel}>Total Productos</span>
-              <Package size={16} color="#64748b" />
-            </div>
-            <div className={styles.summaryValue}>{loading && stockSummary.total === 0 ? "..." : stockSummary.total}</div>
-          </div>
-          <div className={styles.summaryCard}>
-            <div className={styles.summaryHeader}>
-              <span className={styles.summaryLabel}>Stock Bajo</span>
-              <AlertTriangle size={16} color="#f59e0b" />
-            </div>
-            <div className={`${styles.summaryValue} ${styles.summaryValueWarning}`}>
-              {loading && stockSummary.total === 0 ? "..." : stockSummary.lowStock}
-            </div>
-          </div>
-          <div className={styles.summaryCard}>
-            <div className={styles.summaryHeader}>
-              <span className={styles.summaryLabel}>Stock Normal</span>
-              <Warehouse size={16} color="#64748b" />
-            </div>
-            <div className={`${styles.summaryValue} ${styles.summaryValueSuccess}`}>
-              {loading && stockSummary.total === 0 ? "..." : stockSummary.normalStock}
-            </div>
-          </div>
-        </div>
-
-        {/* Search */}
-        <div className={styles.searchWrapper}>
-          <Search size={16} className={styles.searchIcon} />
-          <input
-            placeholder="Buscar productos..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value)
-              setPage(1)
-            }}
-            className={styles.searchInput}
-            disabled={loading}
-          />
-        </div>
-
-        {/* Tabs */}
-        <div className={styles.tabs}>
-          <button
-            className={`${styles.tabButton} ${activeTab === "all" ? styles.tabButtonActive : ""}`}
-            onClick={() => { setActiveTab("all"); setPage(1) }}
-            disabled={loading}
-          >
-            Todos ({stockSummary.total})
-          </button>
-          <button
-            className={`${styles.tabButton} ${activeTab === "low" ? styles.tabButtonActive : ""} ${styles.tabButtonWarning}`}
-            onClick={() => { setActiveTab("low"); setPage(1) }}
-            disabled={loading}
-          >
-            Stock Bajo ({stockSummary.lowStock})
-          </button>
-          <button
-            className={`${styles.tabButton} ${activeTab === "normal" ? styles.tabButtonActive : ""}`}
-            onClick={() => { setActiveTab("normal"); setPage(1) }}
-            disabled={loading}
-          >
-            Stock Normal ({stockSummary.normalStock})
-          </button>
-        </div>
-
-        {/* Table / Loader */}
-        {loading && products.length === 0 ? (
-          <div className={styles.loadingWrapper} style={{ display: "flex", justifyContent: "center", padding: "3rem" }}>
-            <Loader2 className={styles.spinner} size={32} style={{ animation: "spin 1s linear infinite" }} />
-          </div>
-        ) : error ? (
-          <div className={styles.errorWrapper} style={{ color: "red", textAlign: "center", padding: "2rem" }}>
-            {error}
-          </div>
-        ) : (
-          <div className={styles.tableCard}>
-            <table className={styles.table}>
-              <thead className={styles.tableHeader}>
-                <tr>
-                  <th className={styles.tableHeaderCell}>Producto</th>
-                  <th className={styles.tableHeaderCell}>Código</th>
-                  <th className={`${styles.tableHeaderCell} ${styles.tableHeaderCellCenter}`}>Stock Actual</th>
-                  <th className={`${styles.tableHeaderCell} ${styles.tableHeaderCellCenter}`}>Stock Mínimo</th>
-                  <th className={`${styles.tableHeaderCell} ${styles.tableHeaderCellCenter}`}>Estado</th>
-                  <th className={`${styles.tableHeaderCell} ${styles.tableHeaderCellRight}`}>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.length === 0 ? (
-                  <tr>
-                    <td colSpan={6}>
-                      <div className={styles.emptyState}>
-                        <Package size={32} />
-                        <p>No se encontraron productos</p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  products.map((product) => {
-                    const isLowStock = product.stock <= product.stockMinimum
-                    return (
-                      <tr key={product.id} className={styles.tableRow}>
-                        <td className={styles.tableCell}>
-                          <div className={styles.productCell}>
-                            <div className={styles.productIcon}>
-                              <Package size={20} />
-                            </div>
-                            <span>{product.name}</span>
-                          </div>
-                        </td>
-                        <td className={styles.tableCell}>{product.barcode || "-"}</td>
-                        <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
-                          <span className={`${styles.stockValue} ${isLowStock ? styles.stockValueWarning : ""}`}>
-                            {product.stock}
-                          </span>
-                        </td>
-                        <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>{product.stockMinimum}</td>
-                        <td className={`${styles.tableCell} ${styles.tableCellCenter}`}>
-                          {isLowStock ? (
-                            <span className={`${styles.badge} ${styles.badgeWarning}`}>
-                              <AlertTriangle size={12} />
-                              Stock bajo
-                            </span>
-                          ) : (
-                            <span className={`${styles.badge} ${styles.badgeSuccess}`}>Normal</span>
-                          )}
-                        </td>
-                        <td className={`${styles.tableCell} ${styles.tableCellRight}`}>
-                          <div className={styles.actionButtons}>
-                            <button className={styles.entryButton} onClick={() => openAdjustDialog(product, "add")}>
-                              <ArrowUpCircle size={14} color="#22c55e" />
-                              Entrada
-                            </button>
-                            <button className={styles.exitButton} onClick={() => openAdjustDialog(product, "remove")}>
-                              <ArrowDownCircle size={14} color="#ef4444" />
-                              Salida
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-            {totalPages > 1 && (
-              <div className={styles.pagination}>
-                <span className={styles.paginationInfo}>
-                  Mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} de {total}
-                </span>
-                <div className={styles.paginationControls}>
-                  <button type="button" className={styles.pageButton} onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1}>
-                    <ChevronLeft size={15} />
-                  </button>
-                  <span>Página {page} de {totalPages}</span>
-                  <button type="button" className={styles.pageButton} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages}>
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
-            )}
+      <div className={dataTableStyles.container}>
+        {error && (
+          <div className={styles.errorBanner} role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+            <button type="button" className={styles.bannerClose} onClick={() => setError(null)}>
+              <X size={14} />
+            </button>
           </div>
         )}
+
+        <div className={dataTableStyles.filterBar}>
+          <div className={styles.searchWrapper}>
+            <Search size={16} className={styles.searchIcon} />
+            <input
+              placeholder="Buscar productos..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setPage(1)
+              }}
+              className={styles.searchInput}
+            />
+          </div>
+
+          <div className={styles.tabs}>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${activeTab === "all" ? styles.tabButtonActive : ""}`}
+              onClick={() => { setActiveTab("all"); setPage(1) }}
+            >
+              Todos ({stockSummary.total})
+            </button>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${activeTab === "low" ? styles.tabButtonActive : ""} ${styles.tabButtonWarning}`}
+              onClick={() => { setActiveTab("low"); setPage(1) }}
+            >
+              Stock Bajo ({stockSummary.lowStock})
+            </button>
+            <button
+              type="button"
+              className={`${styles.tabButton} ${activeTab === "normal" ? styles.tabButtonActive : ""}`}
+              onClick={() => { setActiveTab("normal"); setPage(1) }}
+            >
+              Stock Normal ({stockSummary.normalStock})
+            </button>
+          </div>
+        </div>
+
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Gestión de stock"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={page}
+              totalPages={totalPages}
+              totalItems={total}
+              pageSize={PAGE_SIZE}
+              itemLabel="productos"
+              loading={loading}
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className={`${dataTableStyles.table} ${dataTableStyles.densityCompact} ${styles.stockTable}`}>
+            <thead>
+              <tr>
+                <th className={dataTableStyles.th} style={{ width: "36%" }}>Producto</th>
+                <th className={dataTableStyles.th} style={{ width: "16%" }}>Código</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thCenter}`} style={{ width: "11%" }}>Stock Actual</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thCenter}`} style={{ width: "11%" }}>Stock Mínimo</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thCenter}`} style={{ width: "11%" }}>Estado</th>
+                <th className={`${dataTableStyles.th} ${dataTableStyles.thRight}`} style={{ width: "15%" }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody
+              className={loading && products.length > 0 ? dataTableStyles.tbodyLoading : undefined}
+              aria-busy={loading}
+            >
+              {loading && products.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className={dataTableStyles.emptyState}>
+                      <Loader2 className={dataTableStyles.spinner} size={28} />
+                    </div>
+                  </td>
+                </tr>
+              ) : products.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className={dataTableStyles.emptyState}>
+                      <Package size={32} />
+                      <p>No se encontraron productos</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                products.map((product) => {
+                  const isLowStock = product.stock <= product.stockMinimum
+                  return (
+                    <tr key={product.id} className={dataTableStyles.row}>
+                      <td className={dataTableStyles.td}>
+                        <div className={styles.productCell}>
+                          <div className={styles.productIcon}>
+                            <Package size={14} />
+                          </div>
+                          <span className={styles.productName} title={product.name}>{product.name}</span>
+                        </div>
+                      </td>
+                      <td className={dataTableStyles.td}>
+                        <span className={styles.codeText}>{product.barcode || "—"}</span>
+                      </td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdCenter}`}>
+                        <span className={`${styles.stockValue} ${isLowStock ? styles.stockValueWarning : ""}`}>
+                          {product.stock}
+                        </span>
+                      </td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdCenter}`}>{product.stockMinimum}</td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdCenter}`}>
+                        {isLowStock ? (
+                          <span className={`${styles.badge} ${styles.badgeWarning}`}>
+                            <AlertTriangle size={12} />
+                            Stock bajo
+                          </span>
+                        ) : (
+                          <span className={`${styles.badge} ${styles.badgeSuccess}`}>Normal</span>
+                        )}
+                      </td>
+                      <td className={`${dataTableStyles.td} ${dataTableStyles.tdRight}`}>
+                        <div className={styles.actionButtons}>
+                          <button type="button" className={styles.entryButton} onClick={() => openAdjustDialog(product, "add")}>
+                            <ArrowUpCircle size={13} color="#22c55e" />
+                            Entrada
+                          </button>
+                          <button type="button" className={styles.exitButton} onClick={() => openAdjustDialog(product, "remove")}>
+                            <ArrowDownCircle size={13} color="#ef4444" />
+                            Salida
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </DataTableCard>
       </div>
 
       {/* Adjust Stock Modal */}

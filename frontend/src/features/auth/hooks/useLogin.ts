@@ -27,7 +27,7 @@ export function useLogin() {
 
       setAuth(data, { remember: Boolean(credentials.isRemember) })
 
-      router.push("/dashboard")
+      router.push("/dashboard/sales/pos")
     } catch (err) {
       setError(getLoginErrorMessage(err))
     } finally {

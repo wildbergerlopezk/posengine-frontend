@@ -1,7 +1,8 @@
 "use client"
 
 import type React from "react"
-import { AlertCircle } from "lucide-react"
+import { useState } from "react"
+import { AlertCircle } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import styles from "../pages/SalesPage.module.css"
 
@@ -45,6 +46,18 @@ export function SaleConfirmModal({
   onClose,
   onConfirm,
 }: SaleConfirmModalProps) {
+  const [cashReceivedInput, setCashReceivedInput] = useState("")
+
+  const cashReceivedDigits = cashReceivedInput.replace(/\D/g, "")
+  const hasCashReceived = cashReceivedDigits.length > 0
+  const cashReceivedAmount = hasCashReceived ? Number(cashReceivedDigits) : 0
+  const cashDifference = cashReceivedAmount - total
+
+  const formatGsInput = (val: string) => {
+    const digits = val.replace(/\D/g, "")
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+  }
+
   const isCreditOverLimit =
     paymentMethod === "CREDIT" &&
     selectedCustomer !== null &&
@@ -60,6 +73,66 @@ export function SaleConfirmModal({
         <p className={styles.confirmDescription}>
           Total: <strong>{formatCurrency(total)}</strong>
         </p>
+
+        {paymentMethod === "CASH" && (
+          <div className={styles.cashChangeBox}>
+            <div className={styles.cashChangeHeader}>
+              <label htmlFor="cash-received-input" className={styles.cashChangeLabel}>
+                Paga con (Gs.) <span className={styles.cashChangeOptional}>(opcional)</span>
+              </label>
+              <div className={styles.cashChangeQuickActions}>
+                <button
+                  type="button"
+                  className={styles.cashChangeQuickBtn}
+                  onClick={() => setCashReceivedInput(formatGsInput(String(Math.round(total))))}
+                >
+                  Exacto
+                </button>
+                {hasCashReceived && (
+                  <button
+                    type="button"
+                    className={styles.cashChangeQuickBtn}
+                    onClick={() => setCashReceivedInput("")}
+                  >
+                    Limpiar
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className={styles.cashChangeInputRow}>
+              <span className={styles.cashChangePrefix}>Gs.</span>
+              <input
+                id="cash-received-input"
+                type="text"
+                inputMode="numeric"
+                className={styles.cashChangeInput}
+                value={cashReceivedInput}
+                onChange={e => setCashReceivedInput(formatGsInput(e.target.value))}
+                placeholder={Math.round(total).toLocaleString("es-PY")}
+                autoComplete="off"
+              />
+            </div>
+            {hasCashReceived && (
+              <div
+                className={`${styles.cashChangeResult} ${
+                  cashDifference >= 0 ? styles.cashChangePositive : styles.cashChangeShort
+                }`}
+                aria-live="polite"
+              >
+                <span className={styles.cashChangeResultLabel}>
+                  {cashDifference === 0
+                    ? "Pago exacto"
+                    : cashDifference > 0
+                      ? "Vuelto"
+                      : "Falta"}
+                </span>
+                <span className={styles.cashChangeResultValue}>
+                  {formatCurrency(Math.abs(cashDifference))}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {paymentMethod === "CREDIT" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", width: "100%", marginBottom: "1rem", textAlign: "left" }}>

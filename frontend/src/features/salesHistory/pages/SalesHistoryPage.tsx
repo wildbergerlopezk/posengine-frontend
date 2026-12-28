@@ -2,11 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Header } from "@/src/shared/components/Header"
-import { AlertCircle, X, ChevronLeft, ChevronRight } from "lucide-react"
+import { Pagination } from "@/src/shared/components/Pagination"
+import { AlertCircle, X } from "@/src/shared/components/icons"
+import { toast } from "sonner"
 import { useAuthStore } from "@/src/features/auth/store/auth.store"
 import { API_BASE_URL } from "@/src/shared/config/api"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
-import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
+import { DataTableCard, dataTableStyles } from "@/src/shared/components/DataTable"
 import styles from "./SalesHistoryPage.module.css"
 import { SalesFilterBar } from "../components/SalesFilterBar"
 import { SalesHistoryTable } from "../components/SalesHistoryTable"
@@ -75,7 +77,7 @@ export function SalesHistoryPage() {
   const [dateTo, setDateTo] = useState("")
   const [page, setPage] = useState(1)
   const [totalItems, setTotalItems] = useState(0)
-  const LIMIT = 10
+  const LIMIT = 20
 
   // ── Detail modal state ─────────────────────────────────────────────────────
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null)
@@ -207,7 +209,7 @@ export function SalesHistoryPage() {
       const data = await res.json()
       setInternalReceipt(data)
     } catch (e: any) {
-      alert(e.message || "Error al generar control interno")
+      toast.error(e.message || "Error al generar control interno")
     } finally {
       setEmittingReceipt(false)
     }
@@ -232,7 +234,7 @@ export function SalesHistoryPage() {
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (e: any) {
-      alert(e.message || "Error al descargar PDF")
+      toast.error(e.message || "Error al descargar PDF")
     } finally {
       setPrintingReceipt(false)
     }
@@ -331,10 +333,10 @@ export function SalesHistoryPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={dataTableStyles.page}>
       <Header title="Historial de ventas" />
 
-      <div className={styles.container}>
+      <div className={dataTableStyles.container}>
         {error && (
           <div className={tableStyles.errorBanner}>
             <AlertCircle size={16} />
@@ -358,7 +360,24 @@ export function SalesHistoryPage() {
           hasActiveFilters={hasActiveFilters}
         />
 
-        <div className={`${dataTableStyles.historyResults} ${styles.historyPanel}`}>
+        <DataTableCard
+          loading={loading}
+          scrollResetKey={page}
+          ariaLabel="Historial de ventas"
+          footer={
+            <Pagination
+              className={dataTableStyles.fixedRegion}
+              page={page}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={LIMIT}
+              itemLabel="ventas"
+              loading={loading}
+              disabled={loading}
+              onPageChange={setPage}
+            />
+          }
+        >
           <SalesHistoryTable
             sales={sales}
             loading={loading}
@@ -366,55 +385,7 @@ export function SalesHistoryPage() {
             totalItems={totalItems}
             onOpenDetail={openDetail}
           />
-
-          {/* ── Paginación ── */}
-          {!loading && totalPages > 1 && (
-            <div className={`${styles.pagination} ${dataTableStyles.fixedRegion}`}>
-              <div className={styles.paginationInfo}>
-                Mostrando página <strong>{page}</strong> de <strong>{totalPages}</strong> ({totalItems} ventas en total)
-              </div>
-              <div className={styles.paginationControls}>
-                <button
-                  type="button"
-                  className={styles.pageBtn}
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  <ChevronLeft size={15} />
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
-                  .reduce((acc: (number | string)[], p, i, arr) => {
-                    if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push("...")
-                    acc.push(p)
-                    return acc
-                  }, [])
-                  .map((p, i) =>
-                    p === "..." ? (
-                      <span key={`dots-${i}`} className={styles.pageDots}>…</span>
-                    ) : (
-                      <button
-                        key={p}
-                        type="button"
-                        className={`${styles.pageBtn} ${page === p ? styles.pageBtnActive : ""}`}
-                        onClick={() => setPage(p as number)}
-                      >
-                        {p}
-                      </button>
-                    )
-                  )}
-                <button
-                  type="button"
-                  className={styles.pageBtn}
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        </DataTableCard>
       </div>
 
       {/* ── Detail modal ── */}

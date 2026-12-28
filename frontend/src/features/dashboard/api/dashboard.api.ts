@@ -1,5 +1,19 @@
 import { apiClient } from '@/src/shared/api/apiClient'
 
+export interface DailySalesPoint {
+  date: string
+  total: number
+  salesCount: number
+}
+
+export interface TopSellingProduct {
+  id: string
+  name: string
+  unitType: 'UNIT' | 'KG' | 'G' | 'L' | 'ML' | 'MG'
+  unitsSold: number
+  revenue: number
+}
+
 export interface DashboardDataResponse {
   timezone: string
   returnTrackingAvailable: boolean
@@ -8,10 +22,17 @@ export interface DashboardDataResponse {
     todayReturns: number
     netToday: number
     todaySalesCount: number
+    todayAverageTicket?: number
     creditBalanceToday: number
+    yesterday?: number
+    yesterdaySalesCount?: number
     month: number
     monthReturns: number
     netMonth: number
+    monthSalesCount?: number
+    monthEstimatedCost?: number
+    monthEstimatedProfit?: number
+    monthMarginPercent?: number
   }
   collections: {
     today: number
@@ -30,11 +51,25 @@ export interface DashboardDataResponse {
     balance: number
     customersCount: number
   }
+  purchases?: {
+    monthTotal: number
+    monthCount: number
+  }
+  payables?: {
+    balance: number
+    debtsCount: number
+  }
   stock: {
     lowStockCount: number
     outOfStockCount: number
+    stagnantCount?: number
+    stagnantCapital?: number
+    stagnantDaysThreshold?: number
+    pendingRequestsCount?: number
     items: LowStockProduct[]
   }
+  dailySales?: DailySalesPoint[]
+  topProducts?: TopSellingProduct[]
   recentSales: RecentSale[]
 }
 

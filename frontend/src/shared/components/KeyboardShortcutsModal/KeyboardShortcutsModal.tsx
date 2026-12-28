@@ -4,7 +4,7 @@ import React from "react"
 import { 
   X, Keyboard, LayoutDashboard, Package, Users, Truck, 
   Wallet, PlusCircle, History, Tags
-} from "lucide-react"
+} from "@/src/shared/components/icons"
 import styles from "./KeyboardShortcutsModal.module.css"
 
 interface ShortcutProps {

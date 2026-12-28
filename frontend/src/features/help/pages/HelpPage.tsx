@@ -1,6 +1,6 @@
 "use client"
 
-import { Sparkles, ArrowUpRight } from "lucide-react"
+import { Sparkles, ArrowUpRight } from "@/src/shared/components/icons"
 import { Header } from "@/src/shared/components/Header"
 import styles from "./HelpPage.module.css"
 

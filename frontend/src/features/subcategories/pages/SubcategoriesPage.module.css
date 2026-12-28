@@ -155,7 +155,14 @@
   min-width: 0;
   align-items: center;
   gap: 0.55rem;
-  line-height: 1.35;
+  line-height: 1.25;
+}
+
+.subcategoryName span,
+.categoryLink span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subcategoryName { font-weight: 600; }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef } from "react"
-import { Package, RotateCcw } from "lucide-react"
+import { Package, RotateCcw } from "@/src/shared/components/icons"
 import styles from "./DetailModalTabs.module.css"
 
 export type DetailModalTab = "summary" | "returns"

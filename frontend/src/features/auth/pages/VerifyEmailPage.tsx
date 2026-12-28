@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import Link from "next/link"
-import { Mail, CheckCircle, AlertCircle, Loader2, ArrowLeft } from "lucide-react"
+import { Mail, CheckCircle, AlertCircle, Loader2, ArrowLeft } from "@/src/shared/components/icons"
 import { useAuthStore } from "../store/auth.store"
 import { verifyEmailApi, resendVerificationEmailApi } from "../api"
 import { AuthLayout, AuthCard } from "@/src/features/auth"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Bell, Settings, MoreVertical, AlertTriangle, CheckCircle, Info, AlertCircle } from "lucide-react"
+import { Bell, Settings, MoreVertical, AlertTriangle, CheckCircle, Info, AlertCircle } from "@/src/shared/components/icons"
 import styles from "./NotificationsDropdown.module.css"
 
 export interface NotificationItem {

@@ -1,4 +1,5 @@
-import { X, TrendingDown, TrendingUp, Minus, Loader2, Receipt, ChevronLeft, ChevronRight } from "lucide-react" 
+import { X, TrendingDown, TrendingUp, Minus, Loader2, Receipt } from "@/src/shared/components/icons"
+import { Pagination } from "./Pagination" 
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency" 
 import type { PriceHistoryEntry } from "@/src/shared/hooks/usePriceHistory" 
 import styles from "./PriceHistoryModal.module.css" 
@@ -126,26 +127,19 @@ export function PriceHistoryModal({
           )} 
         </div> 
  
-        <div className={styles.footer}> 
-          <div className={styles.pagination}>
-            <button 
-              className={styles.pageBtn} 
-              disabled={!hasLess || loading} 
-              onClick={() => onPageChange(page - 1)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className={styles.pageInfo}>Página {page} de {totalPages || 1}</span>
-            <button 
-              className={styles.pageBtn} 
-              disabled={!hasMore || loading} 
-              onClick={() => onPageChange(page + 1)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
+        <div className={styles.footer}>
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, totalPages)}
+            onPageChange={onPageChange}
+            compact
+            alwaysShow
+            loading={loading}
+            disabled={loading}
+            showPageJump={totalPages > 5}
+          />
           <div className={styles.footerRight}>
-            <kbd>Esc</kbd> Cerrar 
+            <kbd>Esc</kbd> Cerrar
           </div>
         </div> 
       </div> 

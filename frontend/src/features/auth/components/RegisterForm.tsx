@@ -2,7 +2,7 @@
 import type React from "react"
 import { useState, useMemo } from "react"
 import Link from "next/link"
-import { Eye, EyeOff, Loader2, CheckCircle2, XCircle, ArrowLeft, ArrowRight } from "lucide-react"
+import { Eye, EyeOff, Loader2, CheckCircle2, XCircle, ArrowLeft, ArrowRight } from "@/src/shared/components/icons"
 import styles from "./auth.module.css"
 import { useRegister } from "../hooks/useRegister"
 

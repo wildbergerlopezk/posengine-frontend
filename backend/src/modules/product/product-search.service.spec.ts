@@ -73,6 +73,7 @@ describe('ProductService search queries', () => {
         description: true,
         barcode: true,
         sku: true,
+        imageUrl: true,
         price: true,
         wholesalePrice: true,
         cost: true,
@@ -83,5 +84,36 @@ describe('ProductService search queries', () => {
     }))
     expect(product.count).not.toHaveBeenCalled()
     expect(result).toEqual({ items: [], hasMore: false })
+  })
+
+  it('uses deferred join for deep unfiltered pagination and preserves id order', async () => {
+    product.findMany
+      .mockResolvedValueOnce([{ id: 'p-2' }, { id: 'p-1' }])
+      .mockResolvedValueOnce([{ id: 'p-1', name: 'Uno' }, { id: 'p-2', name: 'Dos' }])
+    product.count.mockResolvedValue(20000)
+
+    const result = await service.findAll('tenant-a', {
+      page: 500,
+      limit: 20,
+      skip: 9980,
+    } as any)
+
+    expect(product.findMany).toHaveBeenNthCalledWith(1, {
+      where: { tenantId: 'tenant-a' },
+      select: { id: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 20,
+      skip: 9980,
+    })
+    expect(product.findMany).toHaveBeenNthCalledWith(2, {
+      where: { tenantId: 'tenant-a', id: { in: ['p-2', 'p-1'] } },
+      include: {
+        category: { select: { id: true, name: true } },
+        subcategory: { select: { id: true, name: true } },
+        supplier: { select: { id: true, name: true } },
+      },
+    })
+    expect(result.items.map((item) => item.id)).toEqual(['p-2', 'p-1'])
+    expect(result.total).toBe(20000)
   })
 })

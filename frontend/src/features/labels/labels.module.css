@@ -749,7 +749,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: #444;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 5.2pt;
   font-weight: 700;
   line-height: 1.15;
@@ -805,7 +805,7 @@
 .labelCode {
   max-width: 100%;
   color: #222;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 5pt;
   line-height: 1.1;
   overflow-wrap: anywhere;
@@ -862,7 +862,7 @@
 .labelCode {
   min-width: 0;
   color: #444;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 5pt;
   line-height: 1.1;
   overflow-wrap: anywhere;
@@ -991,6 +991,16 @@
   .discardDialogCancel,
   .discardDialogAction {
     width: 100%;
+  }
+}
+
+@media (max-width: 1366px) {
+  .pageContent {
+    padding: 0.875rem 1rem;
+  }
+  .builderGrid {
+    grid-template-columns: minmax(270px, 325px) minmax(0, 1fr);
+    gap: 0.875rem;
   }
 }
 

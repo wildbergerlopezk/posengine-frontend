@@ -37,6 +37,7 @@ model User {
   purchasesCreated                Purchase[]                        @relation("PurchaseCreator")
   customerPaymentsCreated         CustomerPayment[]                 @relation("CustomerPaymentCreator")
   stockMovementsCreated           StockMovement[]                   @relation("StockMovementCreator")
+  createdProductRequests          ProductRequest[]                  @relation("ProductRequestCreatedByUser")
 
   @@unique([email, tenantId])
   @@index([tenantId])

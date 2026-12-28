@@ -5,6 +5,39 @@ import type { CashSession } from './useCashSession'
 
 const API_BASE = `${API_BASE_URL}/cash-sessions`
 
+export interface CashSessionReport {
+  session: CashSession & { openedByName?: string }
+  totals: {
+    totalSales: number
+    totalPurchases: number
+    totalCreditSales: number
+    totalCashSales: number
+    totalPhysicalCashSales: number
+    totalElectronicSales: number
+    totalDebtPayments: number
+    totalCashDebtPayments: number
+    totalElectronicDebtPayments: number
+    unclassifiedCustomerPayments: number
+    totalCashPurchases: number
+    totalCreditPurchases: number
+    totalPurchaseDebtPayments: number
+    totalCashPurchaseDebtPayments: number
+    totalElectronicPurchaseDebtPayments: number
+    unclassifiedSupplierPayments: number
+    totalManualInflows: number
+    totalManualOutflows: number
+    cashReconciliationRequired: boolean
+    expectedCashAmount: number | null
+    movements: Array<{
+      id: string
+      amount: number
+      type: 'IN' | 'OUT'
+      description: string
+      createdAt: string
+    }>
+  }
+}
+
 export function useCashHistory() {
   const { accessToken } = useAuthStore()
   const [sessions, setSessions] = useState<CashSession[]>([])
@@ -39,5 +72,22 @@ export function useCashHistory() {
     [accessToken],
   )
 
-  return { sessions, loading, error, fetchHistory }
+  const fetchSessionReport = useCallback(
+    async (sessionId: string, signal?: AbortSignal): Promise<CashSessionReport> => {
+      if (!accessToken) throw new Error('Sesión no autenticada')
+      const res = await fetch(`${API_BASE}/${sessionId}/report`, {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal,
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.message ?? 'Error al cargar el desglose')
+      return data as CashSessionReport
+    },
+    [accessToken],
+  )
+
+  return { sessions, loading, error, fetchHistory, fetchSessionReport }
 }

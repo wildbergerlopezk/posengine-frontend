@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from "react"
-import { Search, X, Package, Loader2 } from "lucide-react"
+import { Search, X, Package, Loader2 } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import styles from "./ProductSearchModal.module.css"
 
@@ -15,7 +15,7 @@ export interface ProductSearchItem {
   price: number
   wholesalePrice?: number
   stock: number
-  imageUrl?: string
+  imageUrl?: string | null
   cost?: number
   unitType: "UNIT" | "KG" | "G" | "L" | "ML" | "MG"
 }
@@ -93,6 +93,7 @@ export const ProductSearchModal = forwardRef<ProductSearchModalHandle, ProductSe
     ref
   ) {
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [failedImages, setFailedImages] = useState<Record<string, true>>({})
   const searchRef = useRef<HTMLInputElement>(null)
 
   // Exponer getSelectedProduct al padre via ref
@@ -218,6 +219,26 @@ export const ProductSearchModal = forwardRef<ProductSearchModalHandle, ProductSe
                     onClick={() => onSelect(product)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                   >
+                    <span className={styles.colThumb}>
+                      {product.imageUrl && !failedImages[product.imageUrl] ? (
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          className={styles.thumbImg}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => {
+                            const url = product.imageUrl
+                            if (!url) return
+                            setFailedImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }))
+                          }}
+                        />
+                      ) : (
+                        <span className={styles.thumbPlaceholder} aria-hidden="true">
+                          <Package size={16} />
+                        </span>
+                      )}
+                    </span>
                     <span className={styles.colCode}>
                       {product.barcode || product.sku || "—"}
                     </span>

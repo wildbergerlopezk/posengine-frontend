@@ -2,9 +2,10 @@
 
 import type React from "react"
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Trash2, ShoppingCart, Check, Loader2, Plus, AlertCircle } from "lucide-react"
+import { Trash2, ShoppingCart, Check, Loader2, Plus, AlertCircle } from "@/src/shared/components/icons"
 import { formatCurrency } from "@/src/shared/hooks/useFormatCurrency"
 import styles from "../pages/SalesPage.module.css"
+import ui from "./SaleItemsTable.module.css"
 import tableStyles from "@/src/features/products/pages/ProductsPage.module.css"
 import transactionTableStyles from "@/src/shared/components/TransactionItemsTable/TransactionItemsTable.module.css"
 import dataTableStyles from "@/src/shared/components/DataTable/DataTable.module.css"
@@ -77,6 +78,24 @@ export function SaleItemsTable({
   onOpenConfirmModal,
   onTriggerPriceSelector,
 }: SaleItemsTableProps) {
+  // ── Último producto agregado ───────────────────────────────────────────────
+  const [lastId, setLastId] = useState<string | null>(null)
+  const previousQty = useRef(new Map<string, number>())
+  const lastRowRef = useRef<HTMLTableRowElement>(null)
+
+  useEffect(() => {
+    // Un producto nuevo, o uno cuya cantidad subió (se volvió a escanear)
+    const changed = items.filter(
+      (i) => i.quantity > (previousQty.current.get(i.product.id) ?? 0)
+    )
+    previousQty.current = new Map(items.map((i) => [i.product.id, i.quantity]))
+    if (changed.length) setLastId(changed[changed.length - 1].product.id)
+  }, [items])
+
+  useEffect(() => {
+    lastRowRef.current?.scrollIntoView({ block: "nearest" })
+  }, [lastId])
+
   // ── Edición inline ─────────────────────────────────────────────────────────
   const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null)
   const [editingField, setEditingField] = useState<"quantity" | "unitPrice" | null>(null)
@@ -114,36 +133,41 @@ export function SaleItemsTable({
       if (idx !== editingRowIndex) return item
 
       if (editingField === "quantity") {
-        const product = item.product
-        const qty = isUnitType(product.unitType) ? Math.round(val) : val
+        const qty = isUnitType(item.product.unitType) ? Math.round(val) : val
         return { ...item, quantity: qty }
       }
 
-      if (editingField === "unitPrice") {
-        const basePrice =
-          item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
-            ? item.product.wholesalePrice
-            : item.product.price
-        const safePrice = Math.max(val, basePrice)
-        return { ...item, unitPrice: safePrice }
-      }
-
-      return item
+      const basePrice =
+        item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
+          ? item.product.wholesalePrice
+          : item.product.price
+      return { ...item, unitPrice: Math.max(val, basePrice) }
     }))
 
     const targetIndex = editingRowIndex
     const wasQuantityEdit = editingField === "quantity"
+    const targetItem = items[targetIndex]
+    const hasWholesaleOption =
+      targetItem !== undefined &&
+      Number(targetItem.product.wholesalePrice) > 0 &&
+      Number(targetItem.product.wholesalePrice) !== Number(targetItem.product.price)
     cancelEdit()
 
-    if (wasQuantityEdit && targetIndex !== null) {
+    if (wasQuantityEdit && hasWholesaleOption) {
       onTriggerPriceSelector(targetIndex)
     }
-  }, [editingRowIndex, editingField, editingValue, cancelEdit, setItems, onTriggerPriceSelector])
+  }, [editingRowIndex, editingField, editingValue, items, cancelEdit, setItems, onTriggerPriceSelector])
 
   const removeItem = (index: number) => {
     setItems(prev => prev.filter((_, i) => i !== index))
     cancelEdit()
   }
+
+  const chargeLabel = success
+    ? <><Check size={15} /> Guardado</>
+    : submitting
+      ? <><Loader2 size={15} className={tableStyles.spinner} /> Guardando…</>
+      : null
 
   return (
     <div className={`${tableStyles.tableCard} ${dataTableStyles.flexColumn} ${transactionTableStyles.itemsTableCard} ${salesDisabled ? styles.disabledArea : ""}`}>
@@ -160,33 +184,24 @@ export function SaleItemsTable({
             disabled={items.length === 0 || submitting || success || salesDisabled}
             title="Cobrar venta (F12)"
           >
-            {success
-              ? <><Check size={15} /> Guardado</>
-              : submitting
-                ? <><Loader2 size={15} className={tableStyles.spinner} /> Guardando…</>
-                : <><Check size={15} /> Cobrar <kbd className={transactionTableStyles.kbdInline} style={{ marginLeft: 6 }}>F12</kbd></>
-            }
+            {chargeLabel ?? <><Check size={15} /> Cobrar <kbd className={transactionTableStyles.kbdInline}>F12</kbd></>}
           </button>
           <button
             type="button"
-            className={`${tableStyles.newButton} ${selectedCustomer ? styles.creditModeBtn : styles.cashModeBtn}`}
+            className={`${ui.outline} ${selectedCustomer ? ui.outlineCredit : ""}`}
             onClick={onOpenCustomerModal}
           >
-            Cliente: {selectedCustomer ? selectedCustomer.name : "Consumidor Final"} <kbd className={transactionTableStyles.kbdInline} style={{ marginLeft: 6 }}>F8</kbd>
+            Cliente: {selectedCustomer ? selectedCustomer.name : "Consumidor Final"} <kbd className={ui.key}>F8</kbd>
           </button>
           <button
             type="button"
-            className={`${tableStyles.newButton} ${paymentMethod === "CREDIT" ? styles.creditModeBtn : styles.cashModeBtn}`}
+            className={`${ui.outline} ${paymentMethod === "CREDIT" ? ui.outlineCredit : ""}`}
             onClick={() => onPaymentMethodChange(paymentMethod === "CASH" ? "CREDIT" : "CASH")}
           >
-            Tipo de venta: {paymentMethod === "CASH" ? "Contado" : "Crédito"} <kbd className={transactionTableStyles.kbdInline} style={{ marginLeft: 6 }}>F9</kbd>
+            Tipo de venta: {paymentMethod === "CASH" ? "Contado" : "Crédito"} <kbd className={ui.key}>F9</kbd>
           </button>
-          <button
-            type="button"
-            className={tableStyles.newButton}
-            onClick={onOpenProductModal}
-          >
-            <Plus size={15} /> Agregar producto <span className={transactionTableStyles.shortcutHint}><kbd>F2</kbd></span>
+          <button type="button" className={ui.outline} onClick={onOpenProductModal}>
+            <Plus size={15} /> Agregar producto <kbd className={ui.key}>F2</kbd>
           </button>
         </div>
       </div>
@@ -206,7 +221,6 @@ export function SaleItemsTable({
               <th className={tableStyles.tableHeaderCell} style={{ width: 130 }}>Código</th>
               <th className={tableStyles.tableHeaderCell}>Descripción</th>
               <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight}`} style={{ width: 110 }}>Cant.</th>
-              <th className={tableStyles.tableHeaderCell} style={{ width: 100 }}>Venta</th>
               <th className={tableStyles.tableHeaderCell} style={{ width: 100 }}>Tipo</th>
               <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight}`} style={{ width: 140 }}>Precio unit.</th>
               <th className={`${tableStyles.tableHeaderCell} ${tableStyles.tableHeaderCellRight}`} style={{ width: 140 }}>SubTotal</th>
@@ -216,7 +230,7 @@ export function SaleItemsTable({
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={9}>
+                <td colSpan={8}>
                   <div className={`${tableStyles.emptyState} ${transactionTableStyles.itemsTableEmptyState}`}>
                     <ShoppingCart size={36} className={tableStyles.emptyStateIcon} />
                     <p className={tableStyles.emptyStateTitle}>Sin productos</p>
@@ -225,135 +239,136 @@ export function SaleItemsTable({
                 </td>
               </tr>
             ) : (
-              items.map((item, idx) => (
-                <tr key={item.product.id} className={tableStyles.tableRow}>
-                  <td className={tableStyles.tableCell}>
-                    <span className={transactionTableStyles.rowNum}>{idx + 1}</span>
-                  </td>
+              items.map((item, idx) => {
+                const isLast = item.product.id === lastId
+                const isUnit = isUnitType(item.product.unitType)
+                const basePrice =
+                  item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
+                    ? item.product.wholesalePrice
+                    : item.product.price
 
-                  <td className={tableStyles.tableCell}>
-                    <span className={transactionTableStyles.codeChip}>{item.product.barcode || item.product.sku || "—"}</span>
-                  </td>
+                return (
+                  <tr
+                    key={item.product.id}
+                    ref={isLast ? lastRowRef : undefined}
+                    className={`${tableStyles.tableRow} ${isLast ? ui.lastRow : ""}`}
+                  >
+                    <td className={tableStyles.tableCell}>
+                      <span className={transactionTableStyles.rowNum}>{idx + 1}</span>
+                    </td>
 
-                  <td className={tableStyles.tableCell}>
-                    <span style={{ fontWeight: 500 }}>{item.product.name}</span>
-                    {item.product.unitType !== "UNIT" && (
-                      <span className={transactionTableStyles.unitBadge}>{item.product.unitType}</span>
-                    )}
-                  </td>
+                    <td className={tableStyles.tableCell}>
+                      <span className={transactionTableStyles.codeChip}>{item.product.barcode || item.product.sku || "—"}</span>
+                    </td>
 
-                  {/* Cantidad — editable inline */}
-                  <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
-                    {editingRowIndex === idx && editingField === "quantity" ? (
-                      <input
-                        ref={editingInputRef}
-                        className={styles.inlineInput}
-                        type="number"
-                        value={editingValue}
-                        onChange={e => setEditingValue(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === "Enter" || e.key === "Tab") {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            commitEdit()
-                          }
-                          if (e.key === "Escape") cancelEdit()
-                        }}
-                        onBlur={commitEdit}
-                        min={isUnitType(item.product.unitType) ? "1" : "0.001"}
-                        step={isUnitType(item.product.unitType) ? "1" : "0.001"}
-                      />
-                    ) : (
+                    <td className={tableStyles.tableCell}>
+                      <span style={{ fontWeight: 500 }}>{item.product.name}</span>
+                      {!isUnit && (
+                        <span className={transactionTableStyles.unitBadge}>{item.product.unitType}</span>
+                      )}
+                    </td>
+
+                    {/* Cantidad */}
+                    <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
+                      {editingRowIndex === idx && editingField === "quantity" ? (
+                        <input
+                          ref={editingInputRef}
+                          className={styles.inlineInput}
+                          type="number"
+                          value={editingValue}
+                          onChange={e => setEditingValue(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter" || e.key === "Tab") {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              commitEdit()
+                            }
+                            if (e.key === "Escape") cancelEdit()
+                          }}
+                          onBlur={commitEdit}
+                          min={isUnit ? "1" : "0.001"}
+                          step={isUnit ? "1" : "0.001"}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className={ui.quantity}
+                          onClick={() => startEdit(idx, "quantity", item.quantity)}
+                          title="Clic para editar"
+                        >
+                          {formatQuantity(item.quantity, item.product.unitType)}
+                        </button>
+                      )}
+                    </td>
+
+                    {/* Tipo de precio: solo resalta el mayorista */}
+                    <td className={tableStyles.tableCell}>
                       <button
                         type="button"
-                        className={transactionTableStyles.editableCell}
-                        onClick={() => startEdit(idx, "quantity", item.quantity)}
-                        title="Clic para editar"
+                        className={item.priceType === "WHOLESALE"
+                          ? `${styles.priceTypeBtn} ${styles.priceTypeBtnWholesale}`
+                          : ui.publicType}
+                        onClick={() => setItems(prev => prev.map((it, i) => {
+                          if (i !== idx) return it
+                          const newType = it.priceType === "PUBLIC" ? "WHOLESALE" : "PUBLIC"
+                          const newPrice = newType === "WHOLESALE" ? it.product.wholesalePrice : it.product.price
+                          return { ...it, priceType: newType, unitPrice: newPrice }
+                        }))}
+                        title="Cambiar tipo de precio (Público/Mayorista)"
                       >
-                        {formatQuantity(item.quantity, item.product.unitType)}
+                        {item.priceType === "WHOLESALE" ? "Mayorista" : "Público"}
                       </button>
-                    )}
-                  </td>
+                    </td>
 
-                  {/* Modo de venta (Contado / Crédito) */}
-                  <td className={tableStyles.tableCell}>
-                    <span className={paymentMethod === "CREDIT" ? styles.creditBadgeInline : styles.cashBadgeInline}>
-                      {paymentMethod === "CREDIT" ? "Crédito" : "Contado"}
-                    </span>
-                  </td>
+                    {/* Precio unitario */}
+                    <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
+                      {editingRowIndex === idx && editingField === "unitPrice" ? (
+                        <input
+                          ref={editingInputRef}
+                          className={styles.inlineInput}
+                          type="number"
+                          value={editingValue}
+                          onChange={e => setEditingValue(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); commitEdit() }
+                            if (e.key === "Escape") cancelEdit()
+                          }}
+                          onBlur={commitEdit}
+                          min={basePrice}
+                          step="any"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className={`${ui.price} ${item.unitPrice > basePrice ? ui.priceModified : ""}`}
+                          onClick={() => startEdit(idx, "unitPrice", item.unitPrice)}
+                          title={`Precio base: ${formatCurrency(basePrice)}. Clic para modificar (solo se puede subir)`}
+                        >
+                          {formatCurrency(item.unitPrice)}
+                        </button>
+                      )}
+                    </td>
 
-                  <td className={tableStyles.tableCell}>
-                    <button
-                      type="button"
-                      className={`${styles.priceTypeBtn} ${item.priceType === "WHOLESALE" ? styles.priceTypeBtnWholesale : ""}`}
-                      onClick={() => setItems(prev => prev.map((it, i) => {
-                        if (i !== idx) return it
-                        const newType = it.priceType === "PUBLIC" ? "WHOLESALE" : "PUBLIC"
-                        const newPrice = newType === "WHOLESALE" ? it.product.wholesalePrice : it.product.price
-                        return { ...it, priceType: newType, unitPrice: newPrice }
-                      }))}
-                      title="Cambiar tipo de precio (Público/Mayorista)"
-                    >
-                      {item.priceType === "WHOLESALE" ? "Mayorista" : "Público"}
-                    </button>
-                  </td>
+                    <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
+                      <strong>{formatCurrency(item.quantity * item.unitPrice)}</strong>
+                    </td>
 
-                  {/* Precio unitario — editable inline */}
-                  {(() => {
-                    const basePrice =
-                      item.priceType === "WHOLESALE" && item.product.wholesalePrice > 0
-                        ? item.product.wholesalePrice
-                        : item.product.price
-                    return (
-                      <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
-                        {editingRowIndex === idx && editingField === "unitPrice" ? (
-                          <input
-                            ref={editingInputRef}
-                            className={styles.inlineInput}
-                            type="number"
-                            value={editingValue}
-                            onChange={e => setEditingValue(e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); commitEdit() }
-                              if (e.key === "Escape") cancelEdit()
-                            }}
-                            onBlur={commitEdit}
-                            min={basePrice}
-                            step="any"
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            className={`${transactionTableStyles.editableCell} ${item.unitPrice > basePrice ? styles.editableCellModified : ""}`}
-                            onClick={() => startEdit(idx, "unitPrice", item.unitPrice)}
-                            title={`Precio base: ${formatCurrency(basePrice)}. Clic para modificar (solo se puede subir)`}
-                          >
-                            {formatCurrency(item.unitPrice)}
-                          </button>
-                        )}
-                      </td>
-                    )
-                  })()}
-
-                  <td className={`${tableStyles.tableCell} ${tableStyles.tableCellRight}`}>
-                    <strong>{formatCurrency(item.quantity * item.unitPrice)}</strong>
-                  </td>
-
-                  <td className={tableStyles.tableCell}>
-                    <button
-                      type="button"
-                      className={transactionTableStyles.removeBtn}
-                      onClick={() => removeItem(idx)}
-                      title="Eliminar"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))
+                    <td className={tableStyles.tableCell}>
+                      <button
+                        type="button"
+                        className={transactionTableStyles.removeBtn}
+                        onClick={() => removeItem(idx)}
+                        title="Eliminar"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })
             )}
           </tbody>
-      </table>
+        </table>
       </div>
 
       {/* Footer totales */}
@@ -380,12 +395,7 @@ export function SaleItemsTable({
               onClick={onOpenConfirmModal}
               disabled={submitting || success}
             >
-              {success
-                ? <><Check size={15} /> Guardado</>
-                : submitting
-                  ? <><Loader2 size={15} className={tableStyles.spinner} /> Guardando…</>
-                  : <><Check size={15} /> Cobrar <kbd className={styles.kbdWhite}>F12</kbd></>
-              }
+              {chargeLabel ?? <><Check size={15} /> Cobrar <kbd className={styles.kbdWhite}>F12</kbd></>}
             </button>
           </div>
         </div>

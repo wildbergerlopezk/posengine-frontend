@@ -2,7 +2,7 @@ jest.mock('../../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }))
 
-import { ConflictException } from '@nestjs/common'
+import { BadRequestException, ConflictException } from '@nestjs/common'
 import { CashSessionStatus } from '../../generated/prisma/enums'
 import { CashSessionService } from './cash-session.service'
 
@@ -188,6 +188,12 @@ describe('CashSessionService physical cash totals', () => {
 
     await expect(service.close('tenant-1', 'cash-1', { closingAmount: 100 } as any))
       .rejects.toBeInstanceOf(ConflictException)
+    expect(prisma.cashSession.update).not.toHaveBeenCalled()
+  })
+
+  it('rejects a negative physical closing amount', async () => {
+    await expect(service.close('tenant-1', 'cash-1', { closingAmount: -100 } as any))
+      .rejects.toBeInstanceOf(BadRequestException)
     expect(prisma.cashSession.update).not.toHaveBeenCalled()
   })
 })
