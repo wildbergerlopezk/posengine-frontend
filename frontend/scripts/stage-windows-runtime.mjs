@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import https from 'node:https';
 import { findMicrosoftVcRuntimeDirectory, stagePostgresRuntimeDependencies } from './windows-postgres-runtime.mjs';
+import { pruneNodeModulesDirectory, prunePostgresDirectory } from './windows-runtime-prune.mjs';
 
 const NODE_VERSION = 'v24.15.0';
 const ARCHIVE_NAME = `node-${NODE_VERSION}-win-x64.zip`;
@@ -26,6 +29,9 @@ const repositoryDirectory = resolve(frontendDirectory, '..');
 const backendDirectory = join(repositoryDirectory, 'backend');
 const stageDirectory = join(frontendDirectory, 'src-tauri', 'rt-win');
 const markerPath = join(stageDirectory, '.posengine-windows-runtime-stage');
+const cacheDirectory = process.env.POSENGINE_RUNTIME_CACHE_DIR || join(frontendDirectory, '.runtime-cache');
+
+const formatMb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 
 if (process.platform !== 'win32') {
   console.log('Windows runtime staging skipped: run this command on Windows x64 before tauri build.');
@@ -58,6 +64,29 @@ async function sha256File(filename) {
   return hash.digest('hex');
 }
 
+async function downloadCached(url, destination, expectedSha256, cacheName) {
+  await mkdir(cacheDirectory, { recursive: true });
+  const cachedPath = join(cacheDirectory, cacheName);
+  try {
+    await access(cachedPath);
+    const cachedHash = (await sha256File(cachedPath)).toLowerCase();
+    if (cachedHash === expectedSha256.toLowerCase()) {
+      console.log(`Using cached runtime archive: ${cacheName} (${cachedHash.slice(0, 12)}…)`);
+      await copyFile(cachedPath, destination);
+      return;
+    }
+    console.log(`Cached archive checksum mismatch for ${cacheName}; re-downloading.`);
+  } catch {
+    // Cache miss
+  }
+  await download(url, destination);
+  const actualHash = (await sha256File(destination)).toLowerCase();
+  if (actualHash !== expectedSha256.toLowerCase()) {
+    throw new Error(`Checksum mismatch for ${cacheName}: expected ${expectedSha256}, got ${actualHash}.`);
+  }
+  await copyFile(destination, cachedPath);
+}
+
 function run(executable, args, cwd, env = process.env) {
   const result = spawnSync(executable, args, { cwd, env, stdio: 'inherit', windowsHide: true });
   if (result.error) throw result.error;
@@ -71,6 +100,96 @@ function extractZip(archivePath, destination) {
     `[System.IO.Compression.ZipFile]::ExtractToDirectory('${escapePowerShellPath(archivePath)}', '${escapePowerShellPath(destination)}')`,
   ].join(' ');
   run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], frontendDirectory);
+}
+
+function getFreePort() {
+  return new Promise((resolvePromise, reject) => {
+    const server = net.createServer();
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => resolvePromise(address.port));
+    });
+    server.on('error', reject);
+  });
+}
+
+async function smokeTestPrunedPostgres(postgresDirectory) {
+  const pgBin = join(postgresDirectory, 'bin');
+  const tempRoot = await mkdtemp(join(tmpdir(), 'posengine-pg-smoke-'));
+  const dataDir = join(tempRoot, 'data');
+  const pwFile = join(tempRoot, 'pw.txt');
+  const logFile = join(tempRoot, 'pg.log');
+  const dumpFile = join(tempRoot, 'smoke.dump');
+  const password = randomBytes(16).toString('hex');
+  const port = await getFreePort();
+  const pgEnv = { ...process.env, PGPASSWORD: password, LC_MESSAGES: 'C' };
+  let started = false;
+
+  try {
+    await writeFile(pwFile, `${password}\n`, 'utf8');
+    run(join(pgBin, 'initdb.exe'), [
+      '--username=smoke_admin',
+      `--pwfile=${pwFile}`,
+      '--encoding=UTF8',
+      '--auth-host=scram-sha-256',
+      '--auth-local=scram-sha-256',
+      '-D',
+      dataDir,
+    ], tempRoot);
+    run(join(pgBin, 'pg_ctl.exe'), [
+      '-D',
+      dataDir,
+      '-l',
+      logFile,
+      '-o',
+      `-h 127.0.0.1 -p ${port}`,
+      '-w',
+      '-t',
+      '60',
+      'start',
+    ], tempRoot);
+    started = true;
+    run(join(pgBin, 'psql.exe'), [
+      '-X',
+      '-w',
+      '-h',
+      '127.0.0.1',
+      '-p',
+      String(port),
+      '-U',
+      'smoke_admin',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      'CREATE EXTENSION IF NOT EXISTS pg_trgm; SELECT 1;',
+    ], tempRoot, pgEnv);
+    run(join(pgBin, 'pg_dump.exe'), [
+      '-w',
+      '--format=custom',
+      '--file',
+      dumpFile,
+      '-h',
+      '127.0.0.1',
+      '-p',
+      String(port),
+      '-U',
+      'smoke_admin',
+      'postgres',
+    ], tempRoot, pgEnv);
+    run(join(pgBin, 'pg_restore.exe'), ['--list', dumpFile], tempRoot, pgEnv);
+    console.log('Pruned PostgreSQL smoke test passed (initdb, pg_ctl start, pg_trgm, pg_dump, pg_restore --list).');
+  } finally {
+    if (started) {
+      spawnSync(join(pgBin, 'pg_ctl.exe'), ['-D', dataDir, '-m', 'fast', '-w', '-t', '30', 'stop'], {
+        cwd: tempRoot,
+        stdio: 'inherit',
+        windowsHide: true,
+      });
+    }
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 }
 
 let stageDirectoryExists = true;
@@ -95,9 +214,7 @@ if (stageDirectoryExists) {
 await mkdir(join(stageDirectory, 'download'), { recursive: true });
 await writeFile(markerPath, 'Generated by frontend/scripts/stage-windows-runtime.mjs\n', { flag: 'wx' });
 const archivePath = join(stageDirectory, 'download', ARCHIVE_NAME);
-await download(`${RELEASE_URL}/${ARCHIVE_NAME}`, archivePath);
-const actualHash = await sha256File(archivePath);
-if (actualHash.toLowerCase() !== NODE_ARCHIVE_SHA256) throw new Error('The Node.js archive SHA-256 does not match the pinned official release checksum.');
+await downloadCached(`${RELEASE_URL}/${ARCHIVE_NAME}`, archivePath, NODE_ARCHIVE_SHA256, ARCHIVE_NAME);
 
 const extractedDirectory = join(stageDirectory, 'download', `node-${NODE_VERSION}-win-x64`);
 const extractionDestination = join(stageDirectory, 'download');
@@ -119,7 +236,16 @@ for (const name of ['package.json', 'package-lock.json', 'prisma.config.ts']) {
 }
 const runtimeEnv = { ...process.env, PATH: `${dirname(nodeExecutable)};${process.env.PATH ?? ''}` };
 run(nodeExecutable, [npmCli, 'ci', '--omit=dev', '--no-audit', '--no-fund'], packagedBackend, runtimeEnv);
-run(nodeExecutable, ['-e', "require('bcrypt'); require('sharp');"], packagedBackend, runtimeEnv);
+const nodePruneResult = await pruneNodeModulesDirectory(join(packagedBackend, 'node_modules'));
+console.log(
+  `Pruned backend node_modules (.map/.d.*ts): ${formatMb(nodePruneResult.beforeBytes)} -> ${formatMb(nodePruneResult.afterBytes)} (saved ${formatMb(nodePruneResult.removedBytes)}, ${nodePruneResult.removedFiles} files).`,
+);
+run(
+  nodeExecutable,
+  ['-e', "require('bcrypt'); require('sharp'); require('@prisma/client'); require('jspdf'); require('pg');"],
+  packagedBackend,
+  runtimeEnv,
+);
 
 for (const relativePath of [
   'node_modules/bcrypt/package.json',
@@ -134,12 +260,11 @@ const postgresArchivePath = join(stageDirectory, 'download', POSTGRES_ARCHIVE);
 const postgresChecksumPath = `${POSTGRES_BASE_URL}/${POSTGRES_ARCHIVE}.sha256`;
 const postgresChecksumFile = join(stageDirectory, 'download', `${POSTGRES_ARCHIVE}.sha256`);
 await Promise.all([
-  download(`${POSTGRES_BASE_URL}/${POSTGRES_ARCHIVE}`, postgresArchivePath),
+  downloadCached(`${POSTGRES_BASE_URL}/${POSTGRES_ARCHIVE}`, postgresArchivePath, POSTGRES_ARCHIVE_SHA256, POSTGRES_ARCHIVE),
   download(postgresChecksumPath, postgresChecksumFile),
 ]);
 const downloadedPostgresChecksum = (await readFile(postgresChecksumFile, 'utf8')).trim().split(/\s+/)[0]?.toLowerCase();
 if (downloadedPostgresChecksum !== POSTGRES_ARCHIVE_SHA256) throw new Error('The EDB PostgreSQL checksum document differs from the pinned release checksum.');
-if ((await sha256File(postgresArchivePath)) !== POSTGRES_ARCHIVE_SHA256) throw new Error('The EDB PostgreSQL archive SHA-256 is invalid.');
 extractZip(postgresArchivePath, extractionDestination);
 const postgresDirectory = join(extractionDestination, 'pgsql');
 const visualStudioRoots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
@@ -147,10 +272,15 @@ const visualStudioRoots = [process.env.ProgramFiles, process.env['ProgramFiles(x
   .map((programFiles) => join(programFiles, 'Microsoft Visual Studio'));
 const vcRuntimeDirectory = await findMicrosoftVcRuntimeDirectory(visualStudioRoots, Object.fromEntries(MICROSOFT_VC_RUNTIME_SHA256));
 const stagedPostgresDependencies = await stagePostgresRuntimeDependencies(postgresDirectory, vcRuntimeDirectory);
+const pgPruneResult = await prunePostgresDirectory(postgresDirectory);
+console.log(
+  `Pruned PostgreSQL runtime: ${formatMb(pgPruneResult.beforeBytes)} -> ${formatMb(pgPruneResult.afterBytes)} (saved ${formatMb(pgPruneResult.removedBytes)}; removed: ${pgPruneResult.removedEntries.join(', ') || 'none'}).`,
+);
 for (const binary of ['postgres.exe', 'initdb.exe', 'pg_ctl.exe', 'psql.exe', 'pg_dump.exe', 'pg_restore.exe', 'pg_isready.exe', 'pg_controldata.exe']) {
   await access(join(postgresDirectory, 'bin', binary));
 }
 run(join(postgresDirectory, 'bin', 'postgres.exe'), ['--version'], frontendDirectory);
+await smokeTestPrunedPostgres(postgresDirectory);
 await rm(join(stageDirectory, 'node', 'npm'), { recursive: true, force: true });
 console.log(`Staged Windows x64 Node ${NODE_VERSION}, PostgreSQL ${POSTGRES_EDB_VERSION}, and production NestJS runtime under ${stageDirectory}`);
 for (const dependency of stagedPostgresDependencies) {

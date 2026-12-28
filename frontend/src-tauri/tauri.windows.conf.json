@@ -20,7 +20,7 @@
         "installerHooks": "windows/installer-hooks.nsh"
       },
       "webviewInstallMode": {
-        "type": "offlineInstaller"
+        "type": "embedBootstrapper"
       }
     }
   }

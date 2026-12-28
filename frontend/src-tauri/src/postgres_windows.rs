@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::OpenOptions;
 use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::ptr;
@@ -53,6 +54,7 @@ pub(crate) fn start_and_migrate(
     backend_directory: &Path,
     app_local_data_directory: &Path,
 ) -> Result<DesktopDatabaseRuntime, String> {
+    let total_timer = Instant::now();
     let program_data = std::env::var_os("ProgramData")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
@@ -70,10 +72,28 @@ pub(crate) fn start_and_migrate(
 
     let pg_directory = root.join(r"runtime\pgsql");
     let pg_bin = pg_directory.join("bin");
-    validate_cluster(&manifest, &pg_bin)?;
-    validate_service(&manifest, &pg_bin)?;
-    ensure_service_running()?;
-    wait_for_postgres(&pg_bin, manifest.port)?;
+    let parallel_timer = Instant::now();
+    std::thread::scope(|scope| -> Result<(), String> {
+        let h_version = scope.spawn(|| validate_cluster_version(&manifest, &pg_bin));
+        let h_control = scope.spawn(|| validate_cluster_control(&manifest, &pg_bin));
+        let h_service = scope.spawn(|| validate_service(&manifest, &pg_bin));
+        let h_ready = scope.spawn(|| {
+            let already_running = ensure_service_running()?;
+            wait_for_postgres(&pg_bin, manifest.port, already_running)
+        });
+
+        let results = [
+            h_version.join().map_err(|_| "Cluster version check thread panicked.".to_string())?,
+            h_control.join().map_err(|_| "Cluster identity check thread panicked.".to_string())?,
+            h_service.join().map_err(|_| "Service validation thread panicked.".to_string())?,
+            h_ready.join().map_err(|_| "PostgreSQL readiness check thread panicked.".to_string())?,
+        ];
+        for result in results {
+            result?;
+        }
+        Ok(())
+    })?;
+    let parallel_ms = parallel_timer.elapsed().as_millis();
 
     let encrypted_secrets = std::fs::read(&secrets_path).map_err(|_| {
         "Protected PostgreSQL credentials are missing; the database was left untouched.".to_string()
@@ -92,6 +112,7 @@ pub(crate) fn start_and_migrate(
         "postgresql://{MIGRATION_ROLE}:{}@127.0.0.1:{}/{DATABASE_NAME}?sslmode=disable",
         secrets.migration_password, manifest.port
     ));
+    let migration_timer = Instant::now();
     let needs_migrations = ensure_pre_migration_backup(
         &pg_bin,
         manifest.port,
@@ -109,6 +130,7 @@ pub(crate) fn start_and_migrate(
             &migration_url,
         )?;
     }
+    let migration_ms = migration_timer.elapsed().as_millis();
     migration_url.zeroize();
 
     let runtime_url = SecretString::new(format!(
@@ -118,6 +140,11 @@ pub(crate) fn start_and_migrate(
     let jwt_secret = crate::runtime_secrets::load_or_create(app_local_data_directory)?;
     secrets.migration_password.zeroize();
     secrets.runtime_password.zeroize();
+
+    log::info!(
+        "PostgreSQL startup checks completed (parallel_checks={parallel_ms}ms, migration_check={migration_ms}ms, needs_migrations={needs_migrations}, total={}ms).",
+        total_timer.elapsed().as_millis()
+    );
 
     Ok(DesktopDatabaseRuntime {
         runtime_url,
@@ -154,7 +181,7 @@ fn same_path(left: &Path, right: &Path) -> bool {
         .eq_ignore_ascii_case(&right.to_string_lossy())
 }
 
-fn validate_cluster(manifest: &InstallationManifest, pg_bin: &Path) -> Result<(), String> {
+fn validate_cluster_version(manifest: &InstallationManifest, pg_bin: &Path) -> Result<(), String> {
     let version_file = std::fs::read_to_string(manifest.data_directory.join("PG_VERSION"))
         .map_err(|_| "PosEngine PostgreSQL data directory is missing its version marker; data was left untouched.".to_string())?;
     if version_file.trim() != "18" {
@@ -165,6 +192,10 @@ fn validate_cluster(manifest: &InstallationManifest, pg_bin: &Path) -> Result<()
     if !String::from_utf8_lossy(&version.stdout).contains("PostgreSQL) 18.6") {
         return Err("Installed PostgreSQL executables do not match version 18.6.".into());
     }
+    Ok(())
+}
+
+fn validate_cluster_control(manifest: &InstallationManifest, pg_bin: &Path) -> Result<(), String> {
     let mut control_command = Command::new(pg_bin.join("pg_controldata.exe"));
     control_command
         .args(["-D", manifest.data_directory.to_string_lossy().as_ref()])
@@ -200,10 +231,10 @@ fn validate_service(manifest: &InstallationManifest, pg_bin: &Path) -> Result<()
     Ok(())
 }
 
-fn ensure_service_running() -> Result<(), String> {
+fn ensure_service_running() -> Result<bool, String> {
     let status = query_service_status()?;
     if status == windows_sys::Win32::System::Services::SERVICE_RUNNING {
-        return Ok(());
+        return Ok(true);
     }
     let start = run_output(Command::new("sc.exe").args(["start", SERVICE_NAME]));
     if let Err(error) = start {
@@ -220,9 +251,9 @@ fn ensure_service_running() -> Result<(), String> {
         if query_service_status().ok()
             == Some(windows_sys::Win32::System::Services::SERVICE_RUNNING)
         {
-            return Ok(());
+            return Ok(false);
         }
-        thread::sleep(Duration::from_secs(1));
+        thread::sleep(Duration::from_millis(500));
     }
     Err("The PosEngine PostgreSQL service did not reach the running state.".into())
 }
@@ -260,7 +291,17 @@ fn query_service_status() -> Result<u32, String> {
     Ok(status.dwCurrentState)
 }
 
-fn wait_for_postgres(pg_bin: &Path, port: u16) -> Result<(), String> {
+fn wait_for_postgres(
+    pg_bin: &Path,
+    port: u16,
+    service_was_already_running: bool,
+) -> Result<(), String> {
+    if service_was_already_running {
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        if TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok() {
+            return Ok(());
+        }
+    }
     let deadline = Instant::now() + Duration::from_secs(90);
     while Instant::now() < deadline {
         if run_output_args(
@@ -279,7 +320,7 @@ fn wait_for_postgres(pg_bin: &Path, port: u16) -> Result<(), String> {
         {
             return Ok(());
         }
-        thread::sleep(Duration::from_secs(1));
+        thread::sleep(Duration::from_millis(300));
     }
     Err("PostgreSQL did not accept loopback connections on its persisted port.".into())
 }
@@ -426,26 +467,30 @@ fn ensure_pre_migration_backup(
     )?;
 
     let port_str = port.to_string();
-    let regclass_output = run_psql_query(
-        &psql,
-        pg_bin,
-        pgpass.path(),
-        &port_str,
-        "SELECT COALESCE(to_regclass('public.\"_prisma_migrations\"')::text, '')",
-        database_url,
-    )?;
-    if regclass_output.trim().is_empty() {
-        return Ok(true);
-    }
-
-    let applied_output = run_psql_query(
+    let applied_output = match run_psql_query(
         &psql,
         pg_bin,
         pgpass.path(),
         &port_str,
         "SELECT migration_name FROM public.\"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL",
         database_url,
-    )?;
+    ) {
+        Ok(output) => output,
+        Err(original_err) => {
+            let regclass_output = run_psql_query(
+                &psql,
+                pg_bin,
+                pgpass.path(),
+                &port_str,
+                "SELECT COALESCE(to_regclass('public.\"_prisma_migrations\"')::text, '')",
+                database_url,
+            )?;
+            if regclass_output.trim().is_empty() {
+                return Ok(true);
+            }
+            return Err(original_err);
+        }
+    };
     let finished_migrations = parse_psql_migration_names(&applied_output);
     let pending = compute_pending_migrations(&local_migrations, &finished_migrations);
     if pending.is_empty() {

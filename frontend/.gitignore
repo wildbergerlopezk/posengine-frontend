@@ -30,3 +30,4 @@ next-env.d.ts
 /src-tauri/target/
 /src-tauri/rt-win/
 /src-tauri/gen/schemas/
+/.runtime-cache/

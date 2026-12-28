@@ -78,6 +78,17 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Cache Windows runtime archives
+        uses: actions/cache@v4
+        with:
+          path: frontend/.runtime-cache
+          key: win-runtime-node-v24.15.0-pg-18.6-5
+
       - name: Install NSIS and 7-Zip
         shell: pwsh
         run: |
@@ -118,6 +129,7 @@ jobs:
           $installer = $installers[0]
           $sig = "$($installer.FullName).sig"
           if (-not (Test-Path -LiteralPath $sig -PathType Leaf)) { throw 'Updater signature (.sig) was not generated.' }
+          Write-Host ("Installer size: {0} = {1} bytes ({2:N2} MB)" -f $installer.Name, $installer.Length, ($installer.Length / 1MB))
           $extract = Join-Path $env:RUNNER_TEMP 'posengine-nsis-expanded'
           New-Item -ItemType Directory -Path $extract -Force | Out-Null
           & 7z.exe x -y "-o$extract" $installer.FullName | Out-Null
