@@ -188,7 +188,7 @@ async function smokeTestPrunedPostgres(postgresDirectory) {
         windowsHide: true,
       });
     }
-    await rm(tempRoot, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }
 
@@ -242,7 +242,7 @@ console.log(
 );
 run(
   nodeExecutable,
-  ['-e', "require('bcrypt'); require('sharp'); require('@prisma/client'); require('jspdf'); require('pg');"],
+  ['-e', "require('bcrypt'); require('sharp'); require('./dist/src/generated/prisma/client'); require('jspdf'); require('pg');"],
   packagedBackend,
   runtimeEnv,
 );
